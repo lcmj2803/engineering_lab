@@ -30,6 +30,15 @@ h3 { margin: 8px 0; font-size: 1.3rem; }
 .hotspot:hover .hotspot-label, .hotspot:focus-visible .hotspot-label { opacity: 1; transform: translateX(-50%) translateY(0); }
 .scene-tip { color: var(--muted); margin: 12px 4px; font-size: .87rem; text-align: center; }
 .scene-tip span { color: var(--amber); }
+/* Estación fuera de la ilustración: misma estética que las tarjetas pintadas (borde cian, fondo azul noche). */
+.scene-extra { display: grid; grid-template-columns: minmax(0, 34%) minmax(0, 1fr); align-items: center; gap: 22px; margin-top: 14px; padding: 12px; border-radius: 20px; border: 1px solid #7fc9f6aa; background: linear-gradient(135deg, #132650 0%, #0e1b3a 100%); box-shadow: 0 18px 50px #0007, 0 0 24px #58daf120; color: var(--ink); text-decoration: none; transition: box-shadow .16s ease, transform .16s ease; }
+.scene-extra:hover, .scene-extra:focus-visible { box-shadow: inset 0 0 0 3px #6ef0ffde, 0 0 40px #40edff50; transform: translateY(-3px); outline: none; }
+.scene-extra img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #4fd8f566; background: #fff; }
+.extra-body { display: grid; gap: 6px; padding-right: 10px; }
+.extra-eyebrow { font-size: .72rem; letter-spacing: .14em; color: var(--cyan); font-weight: 700; }
+.extra-title { font-size: clamp(1.25rem, 2.4vw, 1.75rem); font-weight: 800; letter-spacing: -.01em; }
+.extra-text { color: var(--muted); font-size: .95rem; max-width: 58ch; }
+.extra-cta { justify-self: start; margin-top: 4px; color: #10213e; background: #c9faff; border: 1px solid white; border-radius: 999px; padding: 7px 13px; font-size: .85rem; font-weight: 800; }
 .projects-section { max-width: 1220px; margin: 0 auto 70px; padding: 0 26px; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
 .section-heading > p { color: var(--muted); font-size: .83rem; }
@@ -79,6 +88,8 @@ h3 { margin: 8px 0; font-size: 1.3rem; }
   .scene-wrap { margin-bottom: 40px; }
   .scene { border-radius: 12px; }
   .hotspot-label { display: none; }
+  .scene-extra { grid-template-columns: 1fr; gap: 12px; border-radius: 12px; }
+  .extra-body { padding: 0 4px 6px; }
   .project-grid { grid-template-columns: 1fr; }
   .project-card { min-height: 205px; }
   .about { margin: 0 16px 45px; align-items: flex-start; padding: 22px; }
