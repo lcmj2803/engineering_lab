@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 DevKit V1: qué hace cada GPIO</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--card2:#1d212a;--ink:#e8eaed;--mute:#9aa0a6;--line:#2c313c;--accent:#7cc4ff;--board:#1b1d22;--board2:#26292f;--can:#b9bec6}
+:root.light{--bg:#f3f0e8;--card:#fffdf8;--card2:#f6f2e8;--ink:#1f2328;--mute:#5f6368;--line:#d8d2c3;--accent:#0b63c4;--board:#23262c;--board2:#33373f;--can:#c9ced6}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:16px 22px 4px;display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+h1{margin:0;font-size:22px;letter-spacing:.2px}
+h1 small{font-weight:500;color:var(--mute);font-size:15px}
+ol.steps{margin:6px 0 0;padding-left:20px;color:var(--mute);font-size:14px}
+ol.steps b{color:var(--ink)}
+button,select,input{font:inherit;color:var(--ink)}
+button{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:5px 11px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#06121f;border-color:var(--accent);font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+select,input[type=text],input[type=number]{background:var(--card2);border:1px solid var(--line);border-radius:7px;padding:4px 7px}
+main{display:grid;grid-template-columns:minmax(400px,620px) minmax(0,1fr);gap:18px;padding:10px 22px 22px;align-items:start}
+@media(max-width:1050px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+#boardCard{position:sticky;top:10px}
+svg#board{width:100%;height:auto;display:block;user-select:none}
+.pin{cursor:pointer}
+.pin .hit{fill:transparent}
+.pin text{fill:var(--ink);font:600 13px system-ui}
+.pin text.silk{fill:#cfd3da;font:600 8.5px ui-monospace,monospace}
+.pin.dim{opacity:.22}
+.pin.sel .ring{stroke:var(--accent);stroke-width:3}
+.pin.sel text.name{fill:var(--accent)}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 7px;font-size:13px;cursor:pointer;background:var(--card2)}
+.chip i{width:11px;height:11px;border-radius:50%;display:inline-block;flex:none}
+.chip.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.chip.static{cursor:default}
+.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+#ficha h2{margin:0 0 4px;font-size:20px}
+#ficha .sub{color:var(--mute);font-size:14px;margin-bottom:8px}
+#ficha ul{margin:8px 0 0;padding-left:20px}
+#ficha li{margin:3px 0}
+.warn{color:#ffb35c}
+:root.light .warn{color:#a8530a}
+#demo{margin-top:14px}
+#demo h3{margin:0 0 6px;font-size:18px}
+.intro{margin:0 0 10px}
+.predict{border:1px dashed var(--accent);border-radius:10px;padding:9px 12px;margin:0 0 10px;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.predict .q{font-weight:600}
+.predict .a{margin-top:6px;display:none}
+.predict.open .a{display:block}
+.controls{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 10px}
+.controls label{display:inline-flex;gap:6px;align-items:center;font-size:14px}
+.controls input[type=range]{width:170px}
+.controls .val{min-width:64px;font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600}
+canvas#scope{width:100%;height:300px;display:block;background:var(--card2);border:1px solid var(--line);border-radius:10px}
+.readout{margin:10px 0 0;font-variant-numeric:tabular-nums}
+.readout b{color:var(--accent)}
+.check{margin:10px 0 0;color:var(--mute);font-size:14px}
+.check b{color:var(--ink)}
+footer{padding:0 22px 22px;color:var(--mute);font-size:13px}
+code{font:13px ui-monospace,monospace;background:var(--card2);padding:1px 5px;border-radius:5px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ESP32 DevKit V1 <small>· qué hace cada GPIO</small></h1>
+    <ol class="steps">
+      <li><b>Haz click en un pin</b> de la placa: a la derecha sale su ficha.</li>
+      <li>En la ficha, <b>haz click en una función</b> (los botones de colores) para ver su demostración.</li>
+      <li>En cada demostración, <b>predice primero</b> y luego pulsa el botón que dispara la señal.</li>
+      <li>Para ver qué pines tienen una función, <b>haz click en la leyenda</b> debajo de la placa. Otro click la quita.</li>
+    </ol>
+  </div>
+  <button id="theme" title="Cambiar entre tema oscuro y claro">Tema claro</button>
+</header>
+<main>
+  <section class="card" id="boardCard">
+    <svg id="board" viewBox="0 0 640 760" aria-label="Placa ESP32 DevKit V1 con sus 30 pines"></svg>
+    <div class="legend" id="legend"></div>
+    <p class="hint">Los puntos de colores al lado de cada pin dicen qué funciones tiene. Los botones <b>EN</b> y <b>BOOT</b> de la placa también se pueden pulsar.</p>
+  </section>
+  <section class="card">
+    <div id="ficha"></div>
+    <div id="demo"></div>
+  </section>
+</main>
+<footer>
+  Datos de los pines: hoja de datos <i>ESP32 Series</i> de Espressif (tabla IO_MUX y pines de arranque). Orden de los pines: pinout de la ESP32 DevKit V1 de mischianti.org (CC BY-NC-ND), redibujado aquí. Lo marcado «por verificar» no está comprobado. Los dibujos de señal siguen las reglas de cada protocolo; donde un número es solo de ejemplo, la demostración lo dice.
+</footer>
+
+<script>
+"use strict";
+/* ============ Familias de funciones ============ */
+const FAM = {
+  gpio:  {c:"#b48cff", n:"GPIO digital"},
+  pwm:   {c:"#e45cff", n:"PWM (LEDC)"},
+  uart:  {c:"#3ecf6e", n:"UART"},
+  flow:  {c:"#1f9a52", n:"RTS / CTS"},
+  i2c:   {c:"#39c6e0", n:"I2C"},
+  spi:   {c:"#f2d23c", n:"SPI"},
+  adc1:  {c:"#ff9f43", n:"ADC1"},
+  adc2:  {c:"#c9782a", n:"ADC2"},
+  dac:   {c:"#b5835a", n:"DAC"},
+  touch: {c:"#8be04e", n:"Touch"},
+  rtc:   {c:"#ff5d3a", n:"RTC GPIO"},
+  xtal:  {c:"#4fb3a6", n:"Cristal 32 kHz"},
+  sens:  {c:"#8d6e63", n:"SENSOR_VP/VN"},
+  clk:   {c:"#a1887f", n:"CLK_OUT"},
+  strap: {c:"#ff4f9a", n:"Arranque"},
+  inonly:{c:"#9aa0a6", n:"Solo entrada"},
+  power: {c:"#ff4d4d", n:"Alimentación y reset"},
+};
+
+/* ============ Pines (de arriba abajo; el USB queda abajo) ============ */
+const G = (n)=>({f:"gpio",fam:"gpio",name:"GPIO digital"});
+const P = ()=>({f:"pwm",fam:"pwm",name:"PWM"});
+const LEFT = [
+ {id:"EN", silk:"EN", name:"EN", funcs:[{f:"strap",fam:"power",name:"EN (reset)",role:"en"}],
+  notes:["Reset activo en bajo: una resistencia lo deja en 1; si lo llevas a 0, el chip se reinicia. El botón EN de la placa hace eso.",
+         "Al soltar EN, el ESP32 lee los pines de arranque (GPIO0, 2, 5, 12 y 15) para decidir cómo arrancar."]},
+ {id:"36", silk:"VP", name:"GPIO36", funcs:[{f:"gpio",fam:"inonly",name:"Solo entrada"},{f:"adc",fam:"adc1",name:"ADC1_0"},{f:"rtc",fam:"rtc",name:"RTC_GPIO0"},{f:"sens",fam:"sens",name:"SENSOR_VP"}],
+  notes:["Solo entrada: no puede ser salida y no tiene pull-up ni pull-down internas.","SENSOR_VP: entrada del sensor Hall interno; ESP-IDF v5 ya no lo soporta (por verificar).","ADC1: se puede leer con el Wi-Fi encendido."]},
+ {id:"39", silk:"VN", name:"GPIO39", funcs:[{f:"gpio",fam:"inonly",name:"Solo entrada"},{f:"adc",fam:"adc1",name:"ADC1_3"},{f:"rtc",fam:"rtc",name:"RTC_GPIO3"},{f:"sens",fam:"sens",name:"SENSOR_VN"}],
+  notes:["Solo entrada: no puede ser salida y no tiene pull-up ni pull-down internas.","SENSOR_VN: la otra entrada del sensor Hall interno (por verificar)."]},
+ {id:"34", silk:"D34", name:"GPIO34", funcs:[{f:"gpio",fam:"inonly",name:"Solo entrada"},{f:"adc",fam:"adc1",name:"ADC1_6"},{f:"rtc",fam:"rtc",name:"RTC_GPIO4"}],
+  notes:["Solo entrada (GPIO34 a 39): sin pull-up ni pull-down; si lo usas con un botón, pon la resistencia por fuera."]},
+ {id:"35", silk:"D35", name:"GPIO35", funcs:[{f:"gpio",fam:"inonly",name:"Solo entrada"},{f:"adc",fam:"adc1",name:"ADC1_7"},{f:"rtc",fam:"rtc",name:"RTC_GPIO5"}],
+  notes:["Solo entrada, igual que GPIO34."]},
+ {id:"32", silk:"D32", name:"GPIO32", funcs:[G(),P(),{f:"adc",fam:"adc1",name:"ADC1_4"},{f:"touch",fam:"touch",name:"Touch9"},{f:"rtc",fam:"rtc",name:"RTC_GPIO9"},{f:"xtal",fam:"xtal",name:"XTAL_32K_P"}],
+  notes:["Si se suelda un cristal de 32,768 kHz entre GPIO32 y GPIO33, los dos quedan ocupados. La DevKit V1 normalmente no lo trae (por verificar en la tuya).","Es de los pocos pines con ADC1 y Touch a la vez."]},
+ {id:"33", silk:"D33", name:"GPIO33", funcs:[G(),P(),{f:"adc",fam:"adc1",name:"ADC1_5"},{f:"touch",fam:"touch",name:"Touch8"},{f:"rtc",fam:"rtc",name:"RTC_GPIO8"},{f:"xtal",fam:"xtal",name:"XTAL_32K_N"}],
+  notes:["Pareja de GPIO32 para el cristal de 32 kHz."]},
+ {id:"25", silk:"D25", name:"GPIO25", funcs:[G(),P(),{f:"dac",fam:"dac",name:"DAC 1"},{f:"adc",fam:"adc2",name:"ADC2_8"},{f:"rtc",fam:"rtc",name:"RTC_GPIO6"}],
+  notes:["Salida analógica verdadera (DAC de 8 bits): uno de los dos pines que la tienen.","ADC2: no se puede leer con el Wi-Fi activo (regla de ESP-IDF, por verificar)."]},
+ {id:"26", silk:"D26", name:"GPIO26", funcs:[G(),P(),{f:"dac",fam:"dac",name:"DAC 2"},{f:"adc",fam:"adc2",name:"ADC2_9"},{f:"rtc",fam:"rtc",name:"RTC_GPIO7"}],
+  notes:["El otro DAC de 8 bits.","ADC2: no se puede leer con el Wi-Fi activo (por verificar)."]},
+ {id:"27", silk:"D27", name:"GPIO27", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_7"},{f:"touch",fam:"touch",name:"Touch7"},{f:"rtc",fam:"rtc",name:"RTC_GPIO17"}],
+  notes:["Pin de uso general sin restricciones de arranque."]},
+ {id:"14", silk:"D14", name:"GPIO14", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_6"},{f:"touch",fam:"touch",name:"Touch6"},{f:"rtc",fam:"rtc",name:"RTC_GPIO16"},{f:"spi",fam:"spi",name:"HSPI_CLK",bus:"HSPI",sig:"sck"}],
+  notes:["Reloj (SCK) del bus HSPI.","También es MTMS del JTAG (depuración por hardware)."]},
+ {id:"12", silk:"D12", name:"GPIO12", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_5"},{f:"touch",fam:"touch",name:"Touch5"},{f:"rtc",fam:"rtc",name:"RTC_GPIO15"},{f:"spi",fam:"spi",name:"HSPI_Q (MISO)",bus:"HSPI",sig:"miso"},{f:"strap",fam:"strap",name:"Arranque MTDI",role:"12"}],
+  notes:["<span class=warn>Pin de arranque MTDI: si está en 1 al encender, la flash se alimenta a 1,8 V y un módulo con flash de 3,3 V (como el WROOM-32) no arranca. No le pongas pull-up por fuera.</span>","MISO del bus HSPI; también MTDI del JTAG."]},
+ {id:"13", silk:"D13", name:"GPIO13", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_4"},{f:"touch",fam:"touch",name:"Touch4"},{f:"rtc",fam:"rtc",name:"RTC_GPIO14"},{f:"spi",fam:"spi",name:"HSPI_ID (MOSI)",bus:"HSPI",sig:"mosi"}],
+  notes:["MOSI del bus HSPI; también MTCK del JTAG."]},
+ {id:"GNDL", silk:"GND", name:"GND", funcs:[{f:"power",fam:"power",name:"GND",role:"gnd"}],
+  notes:["Tierra: la referencia de todos los voltajes. Si otro circuito tiene su propia fuente, su GND se une a este (tierra común)."]},
+ {id:"VIN", silk:"VIN", name:"VIN", funcs:[{f:"power",fam:"power",name:"VIN (5 V)",role:"vin"}],
+  notes:["Entrada de unos 5 V hacia el regulador de 3,3 V de la placa.","Con la placa en el USB, en la mayoría de las DevKit V1 los 5 V del USB llegan a VIN por un diodo (por verificar con el multímetro en la tuya)."]},
+];
+const RIGHT = [
+ {id:"23", silk:"D23", name:"GPIO23", funcs:[G(),P(),{f:"spi",fam:"spi",name:"VSPI_D (MOSI)",bus:"VSPI",sig:"mosi"}],
+  notes:["MOSI del bus VSPI, el SPI que usa Arduino por defecto."]},
+ {id:"22", silk:"D22", name:"GPIO22", funcs:[G(),P(),{f:"i2c",fam:"i2c",name:"SCL",sig:"scl"},{f:"spi",fam:"spi",name:"VSPI_WP",bus:"VSPI",sig:"wp"},{f:"flow",fam:"flow",name:"RTS 0",sig:"rts"}],
+  notes:["SCL por defecto de la librería Wire de Arduino. El I2C se puede mover a casi cualquier pin con la matriz GPIO.","VSPI_WP: solo importa en SPI de 4 líneas (quad); en SPI normal no se usa."]},
+ {id:"1", silk:"TX0", name:"GPIO1", funcs:[G(),P(),{f:"uart",fam:"uart",name:"TXD 0",port:0,sig:"tx"},{f:"clk",fam:"clk",name:"CLK_OUT3"}],
+  notes:["<span class=warn>Va al chip USB-serie de la placa: por aquí sale <code>Serial.print</code> y se sube el programa. Si lo usas para otra cosa, puedes romper la subida y el monitor serie.</span>"]},
+ {id:"3", silk:"RX0", name:"GPIO3", funcs:[G(),P(),{f:"uart",fam:"uart",name:"RXD 0",port:0,sig:"rx"},{f:"clk",fam:"clk",name:"CLK_OUT2"}],
+  notes:["<span class=warn>Recibe del chip USB-serie: por aquí entra el programa al subirlo. Mismo cuidado que TX0.</span>"]},
+ {id:"21", silk:"D21", name:"GPIO21", funcs:[G(),P(),{f:"i2c",fam:"i2c",name:"SDA",sig:"sda"},{f:"spi",fam:"spi",name:"VSPI_HD",bus:"VSPI",sig:"hd"}],
+  notes:["SDA por defecto de la librería Wire de Arduino.","VSPI_HD: solo importa en SPI de 4 líneas (quad)."]},
+ {id:"19", silk:"D19", name:"GPIO19", funcs:[G(),P(),{f:"spi",fam:"spi",name:"VSPI_Q (MISO)",bus:"VSPI",sig:"miso"},{f:"flow",fam:"flow",name:"CTS 0",sig:"cts"}],
+  notes:["MISO del bus VSPI."]},
+ {id:"18", silk:"D18", name:"GPIO18", funcs:[G(),P(),{f:"spi",fam:"spi",name:"VSPI_CLK (SCK)",bus:"VSPI",sig:"sck"}],
+  notes:["Reloj (SCK) del bus VSPI."]},
+ {id:"5", silk:"D5", name:"GPIO5", funcs:[G(),P(),{f:"spi",fam:"spi",name:"VSPI_CS0 (SS)",bus:"VSPI",sig:"cs"},{f:"strap",fam:"strap",name:"Arranque GPIO5",role:"5"}],
+  notes:["CS (SS) del bus VSPI.","Pin de arranque: junto con GPIO15 fija la temporización del SDIO esclavo; en la práctica casi nunca importa (por verificar)."]},
+ {id:"17", silk:"TX2", name:"GPIO17", funcs:[G(),P(),{f:"uart",fam:"uart",name:"TXD 2",port:2,sig:"tx"}],
+  notes:["TX del UART2 (<code>Serial2</code> en Arduino): libre para hablar con otro equipo.","En módulos WROVER, GPIO16 y 17 se usan para la PSRAM (por verificar qué módulo tiene tu placa)."]},
+ {id:"16", silk:"RX2", name:"GPIO16", funcs:[G(),P(),{f:"uart",fam:"uart",name:"RXD 2",port:2,sig:"rx"}],
+  notes:["RX del UART2 (<code>Serial2</code>).","En módulos WROVER se usa para la PSRAM (por verificar)."]},
+ {id:"4", silk:"D4", name:"GPIO4", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_0"},{f:"touch",fam:"touch",name:"Touch0"},{f:"rtc",fam:"rtc",name:"RTC_GPIO10"},{f:"spi",fam:"spi",name:"HSPI_HD",bus:"HSPI",sig:"hd"}],
+  notes:["Pin de uso general sin restricciones de arranque."]},
+ {id:"2", silk:"D2", name:"GPIO2", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_2"},{f:"touch",fam:"touch",name:"Touch2"},{f:"rtc",fam:"rtc",name:"RTC_GPIO12"},{f:"spi",fam:"spi",name:"HSPI_WP",bus:"HSPI",sig:"wp"},{f:"strap",fam:"strap",name:"Arranque GPIO2",role:"2"}],
+  notes:["Pin de arranque: tiene que estar en 0 o al aire para entrar en modo de descarga.","En muchas DevKit V1 tiene el LED azul de la placa (por verificar en la tuya)."]},
+ {id:"15", silk:"D15", name:"GPIO15", funcs:[G(),P(),{f:"adc",fam:"adc2",name:"ADC2_3"},{f:"touch",fam:"touch",name:"Touch3"},{f:"rtc",fam:"rtc",name:"RTC_GPIO13"},{f:"spi",fam:"spi",name:"HSPI_CS0",bus:"HSPI",sig:"cs"},{f:"strap",fam:"strap",name:"Arranque MTDO",role:"15"}],
+  notes:["Pin de arranque MTDO: si está en 0 al encender, el ESP32 no imprime sus mensajes de arranque por el UART0.","CS del bus HSPI; también MTDO del JTAG."]},
+ {id:"GNDR", silk:"GND", name:"GND", funcs:[{f:"power",fam:"power",name:"GND",role:"gnd"}],
+  notes:["Otra tierra, unida a la de la izquierda."]},
+ {id:"3V3", silk:"3V3", name:"3V3", funcs:[{f:"power",fam:"power",name:"3V3",role:"3v3"}],
+  notes:["Salida del regulador de la placa: 3,3 V para tus sensores.","<span class=warn>Va directo a la alimentación del ESP32 (máximo 3,6 V): nunca metas 5 V por aquí.</span>"]},
+];
+const ALL = [...LEFT, ...RIGHT];
+const byId = Object.fromEntries(ALL.map(p=>[p.id,p]));
+
+/* ============ Utilidades ============ */
+const $ = (s)=>document.querySelector(s);
+const css = (v)=>getComputedStyle(document.documentElement).getPropertyValue("--"+v).trim();
+const fmt = (x,d=2)=>Number(x).toFixed(d).replace(".",",");
+const hex2 = (n)=>"0x"+n.toString(16).toUpperCase().padStart(2,"0");
+const bin8 = (n)=>n.toString(2).padStart(8,"0");
+const svgNS="http://www.w3.org/2000/svg";
+function S(tag,attrs={},parent){const e=document.createElementNS(svgNS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function H(tag,attrs={},html){const e=document.createElement(tag);for(const k in attrs){if(k==="class")e.className=attrs[k];else e.setAttribute(k,attrs[k]);}if(html!=null)e.innerHTML=html;return e;}
+
+/* ============ Dibujo de la placa ============ */
+const svg=$("#board");
+const BX0=215,BX1=425,PY0=118,PSTEP=35;
+let selected=null, famFilter=null;
+function drawBoard(){
+  svg.innerHTML="";
+  // placa
+  S("rect",{x:BX0-6,y:40,width:BX1-BX0+12,height:665,rx:16,fill:css("board"),stroke:"#000","stroke-width":1.5},svg);
+  // módulo (antena + lata metálica)
+  S("rect",{x:BX0+50,y:52,width:BX1-BX0-100,height:58,rx:4,fill:"#2b2f37",stroke:"#3b404a"},svg);
+  S("path",{d:`M${BX0+58} 98 h12 v-30 h12 v30 h12 v-30 h12 v30 h12 v-30 h12 v30 h12 v-30 h10`,fill:"none",stroke:"#c9a227","stroke-width":2},svg);
+  S("rect",{x:BX0+50,y:112,width:BX1-BX0-100,height:170,rx:5,fill:css("can"),stroke:"#8d939c"},svg);
+  const t1=S("text",{x:(BX0+BX1)/2,y:190,"text-anchor":"middle","font-size":11,"font-weight":700,fill:"#4a4f57"},svg);t1.textContent="ESP-WROOM-32";
+  const t2=S("text",{x:(BX0+BX1)/2,y:208,"text-anchor":"middle","font-size":8.5,fill:"#4a4f57"},svg);t2.textContent="(módulo: por verificar)";
+  // chips de la placa
+  S("rect",{x:BX0+55,y:470,width:44,height:44,rx:3,fill:"#111",stroke:"#444"},svg);
+  const t3=S("text",{x:BX0+77,y:532,"text-anchor":"middle","font-size":9,fill:"#9aa0a6"},svg);t3.textContent="regulador";
+  S("rect",{x:BX1-101,y:465,width:46,height:46,rx:3,fill:"#111",stroke:"#444"},svg);
+  const t4=S("text",{x:BX1-78,y:528,"text-anchor":"middle","font-size":9,fill:"#9aa0a6"},svg);t4.textContent="USB-serie";
+  // USB
+  S("rect",{x:(BX0+BX1)/2-26,y:700,width:52,height:34,rx:4,fill:"#a8adb5",stroke:"#6d737c"},svg);
+  const t5=S("text",{x:(BX0+BX1)/2,y:750,"text-anchor":"middle","font-size":11,fill:css("mute")},svg);t5.textContent="micro-USB";
+  // botones EN y BOOT
+  [["EN",BX0+40,"EN"],["BOOT",BX1-40,"BOOT"]].forEach(([lab,x,id])=>{
+    const g=S("g",{class:"pin",tabindex:0},svg);
+    S("rect",{x:x-17,y:640,width:34,height:30,rx:4,fill:"#444a52",stroke:"#777"},g);
+    S("circle",{cx:x,cy:655,r:8,fill:"#22252a",class:"ring",stroke:"#888"},g);
+    const t=S("text",{x:x,y:686,"text-anchor":"middle",class:"silk"},g);t.textContent=lab;
+    g.addEventListener("click",()=>{selectPin("EN"); openDemo(byId["EN"], {f:"strap",fam:"power",name:id==="BOOT"?"Botón BOOT (GPIO0)":"EN (reset)",role:id==="BOOT"?"0":"en"});});
+  });
+  // pines
+  const drawSide=(list,side)=>{
+    list.forEach((p,i)=>{
+      const y=PY0+i*PSTEP, x= side<0? BX0+12 : BX1-12;
+      const g=S("g",{class:"pin","data-id":p.id,tabindex:0},svg);
+      S("rect",{class:"hit",x: side<0?4:x-14, y:y-16, width: side<0? x+14-4 : 640-4-(x-14), height:32},g);
+      S("rect",{x:x-8,y:y-8,width:16,height:16,rx:2,fill:"#c7a24a",stroke:"#000"},g);
+      S("circle",{cx:x,cy:y,r:4.5,fill:"#111"},g);
+      S("circle",{cx:x,cy:y,r:11,fill:"none",class:"ring",stroke:"none"},g);
+      const silk=S("text",{x: x - side*16, y:y+3.5,"text-anchor": side<0?"start":"end",class:"silk"},g);silk.textContent=p.silk;
+      const nm=S("text",{x: side<0? BX0-14 : BX1+14, y:y+4.5,"text-anchor": side<0?"end":"start",class:"name"},g);
+      nm.textContent = p.name.startsWith("GPIO")? p.name : p.name;
+      // puntos de familias
+      const fams=[...new Set(p.funcs.map(f=>f.fam))];
+      fams.forEach((fm,k)=>{
+        const cx = side<0? BX0-96 - k*14 : BX1+96 + k*14;
+        S("circle",{cx,cy:y,r:5.2,fill:FAM[fm].c,stroke:"rgba(0,0,0,.35)"},g);
+      });
+      g.addEventListener("click",()=>{selectPin(p.id);});
+      g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectPin(p.id);}});
+    });
+  };
+  drawSide(LEFT,-1); drawSide(RIGHT,1);
+  applyFilter(); markSelected();
+}
+function markSelected(){svg.querySelectorAll(".pin[data-id]").forEach(g=>g.classList.toggle("sel",g.dataset.id===selected));}
+function applyFilter(){
+  svg.querySelectorAll(".pin[data-id]").forEach(g=>{
+    const p=byId[g.dataset.id];
+    g.classList.toggle("dim", !!famFilter && !p.funcs.some(f=>f.fam===famFilter));
+  });
+  document.querySelectorAll("#legend .chip").forEach(c=>c.classList.toggle("on",c.dataset.fam===famFilter));
+}
+function buildLegend(){
+  const L=$("#legend");
+  Object.entries(FAM).forEach(([k,v])=>{
+    const c=H("span",{class:"chip","data-fam":k},`<i style="background:${v.c}"></i>${v.n}`);
+    c.addEventListener("click",()=>{famFilter = famFilter===k? null : k; applyFilter();});
+    L.appendChild(c);
+  });
+}
+
+/* ============ Ficha del pin ============ */
+function selectPin(id,want){
+  selected=id; markSelected();
+  const p=byId[id];
+  const F=$("#ficha"); F.innerHTML="";
+  const title = p.name.startsWith("GPIO")? `${p.name} <span style="color:var(--mute);font-weight:500">· serigrafía «${p.silk}»</span>` : p.name;
+  F.appendChild(H("h2",{},title));
+  F.appendChild(H("div",{class:"sub"},"Funciones de este pin (click para ver la demostración):"));
+  const row=H("div",{class:"legend"});
+  p.funcs.forEach(fn=>{
+    const c=H("span",{class:"chip"},`<i style="background:${FAM[fn.fam].c}"></i>${fn.name}`);
+    c.addEventListener("click",()=>{row.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));c.classList.add("on");openDemo(p,fn);});
+    row.appendChild(c);
+  });
+  F.appendChild(row);
+  const ul=H("ul");
+  p.notes.forEach(n=>ul.appendChild(H("li",{},n)));
+  if(p.name.startsWith("GPIO")) ul.appendChild(H("li",{},"Las funciones digitales (UART, I2C, SPI, PWM) se pueden mover a casi cualquier pin con la matriz GPIO; las analógicas (ADC, DAC, Touch) y las RTC están fijas en su pin."));
+  F.appendChild(ul);
+  const i=Math.max(0,p.funcs.findIndex(f=>f.name===want));
+  row.children[i].classList.add("on");
+  openDemo(p,p.funcs[i]);
+}
+
+/* ============ Lienzo (osciloscopio) ============ */
+let cv, ctx, W, Hh, anim=null, current=null;
+function prep(){
+  const dpr=window.devicePixelRatio||1, r=cv.getBoundingClientRect();
+  cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0); W=r.width; Hh=r.height;
+  ctx.clearRect(0,0,W,Hh); ctx.lineCap="round"; ctx.lineJoin="round";
+}
+function play(render,tMax,ms=1900){
+  cancelAnimationFrame(anim); const s=performance.now();
+  const f=(now)=>{const k=Math.min(1,(now-s)/ms); render(tMax*k); if(k<1) anim=requestAnimationFrame(f);};
+  anim=requestAnimationFrame(f);
+}
+function niceStep(range,target=8){const raw=range/target,p=Math.pow(10,Math.floor(Math.log10(raw)));for(const m of [1,2,2.5,5,10]) if(m*p>=raw) return m*p; return 10*p;}
+function levelAt(ev,t){let v=ev[0][1];for(const [tt,vv] of ev){if(tt<=t) v=vv; else break;}return v;}
+
+/* trazas digitales: o = {tMax, unit, scale, traces:[{label,color,ev:[[t,v]],regions,labels,marks}], spans, vlines} */
+function drawDigital(o,reveal){
+  const want=Math.max(300,(o.spans?40:14)+30+o.traces.length*62)+"px"; if(cv.style.height!==want) cv.style.height=want;
+  prep();
+  const rv = reveal==null? o.tMax : reveal;
+  const L=132,R=16,T=o.spans?40:14,B=30;
+  const n=o.traces.length, laneH=(Hh-T-B)/n;
+  const X=(t)=>L+(t/o.tMax)*(W-L-R);
+  const mute=css("mute"), ink=css("ink"), line=css("line");
+  // eje de tiempo
+  const sc=o.scale||1, step=niceStep(o.tMax*sc);
+  ctx.font="11px system-ui"; ctx.textAlign="center"; ctx.fillStyle=mute; ctx.strokeStyle=line; ctx.lineWidth=1;
+  for(let v=0; v<=o.tMax*sc+1e-9; v+=step){const x=X(v/sc);ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,Hh-B+4);ctx.globalAlpha=.5;ctx.stroke();ctx.globalAlpha=1;ctx.fillText(fmt(v, step<1? (step<0.1?2:1):0),x,Hh-B+17);}
+  ctx.textAlign="right"; ctx.fillText(o.unit, W-R, Hh-4);
+  // tramos (llaves arriba)
+  (o.spans||[]).forEach(s=>{
+    if(s.t0>rv) return;
+    const x0=X(s.t0)+2, x1=X(Math.min(s.t1,rv))-2, c=s.color||ink;
+    ctx.strokeStyle=c; ctx.lineWidth=1.3; ctx.beginPath(); ctx.moveTo(x0,T-6); ctx.lineTo(x0,T-12); ctx.lineTo(x1,T-12); ctx.lineTo(x1,T-6); ctx.stroke();
+    if(s.t1<=rv){ctx.fillStyle=c; ctx.textAlign="center"; ctx.font="600 11.5px system-ui"; ctx.fillText(s.text,(x0+x1)/2,T-17);}
+  });
+  // líneas verticales
+  (o.vlines||[]).forEach(v=>{ if(v.t>rv) return; const x=X(v.t); ctx.strokeStyle=v.color; ctx.setLineDash([4,4]); ctx.lineWidth=1.3; ctx.beginPath(); ctx.moveTo(x,T-2); ctx.lineTo(x,Hh-B); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=v.color; ctx.textAlign="left"; ctx.font="600 11px system-ui"; ctx.fillText(v.text,x+4,Hh-B-4); });
+  o.traces.forEach((tr,i)=>{
+    const y0=T+i*laneH, hi=y0+laneH*0.3, lo=y0+laneH*0.8;
+    ctx.strokeStyle=line; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(L,y0+laneH); ctx.lineTo(W-R,y0+laneH); ctx.stroke();
+    (tr.regions||[]).forEach(g=>{ if(g.t0>rv) return; ctx.fillStyle=g.color; ctx.globalAlpha=.16; ctx.fillRect(X(g.t0),y0+3,X(Math.min(g.t1,rv))-X(g.t0),laneH-6); ctx.globalAlpha=1; });
+    ctx.fillStyle=tr.color; ctx.textAlign="right"; ctx.font="600 12px system-ui";
+    const parts=tr.label.split("\n"); parts.forEach((s,k)=>ctx.fillText(s,L-10,(hi+lo)/2+4+(k-(parts.length-1)/2)*14));
+    ctx.fillStyle=mute; ctx.font="10px system-ui"; ctx.textAlign="left"; ctx.fillText("1",L+3,hi-3); ctx.fillText("0",L+3,lo+11);
+    ctx.strokeStyle=tr.color; ctx.lineWidth=2.2; ctx.beginPath();
+    const ev=tr.ev; let v=ev[0][1]; ctx.moveTo(X(0), v?hi:lo);
+    for(let k=1;k<ev.length;k++){const [t,nv]=ev[k]; if(t>rv) break; ctx.lineTo(X(t),v?hi:lo); ctx.lineTo(X(t),nv?hi:lo); v=nv;}
+    ctx.lineTo(X(Math.min(rv,o.tMax)), v?hi:lo); ctx.stroke();
+    (tr.labels||[]).forEach(lb=>{ if(lb.t>rv) return; ctx.fillStyle=lb.color||ink; ctx.textAlign="center"; ctx.font=(lb.bold?"700 ":"")+"11px system-ui"; ctx.fillText(lb.text,X(lb.t),lb.atLevel?((levelAt(tr.ev,lb.t)?hi:lo)-7):hi-7); });
+    (tr.under||[]).forEach(lb=>{ if(lb.t>rv) return; ctx.fillStyle=lb.color||mute; ctx.textAlign="center"; ctx.font="10.5px system-ui"; ctx.fillText(lb.text,X(lb.t),lo+13); });
+    (tr.marks||[]).forEach(m=>{ if(m.t>rv) return; const yy=levelAt(ev,m.t)?hi:lo; ctx.fillStyle=m.color; ctx.beginPath(); ctx.arc(X(m.t),yy,4.2,0,7); ctx.fill(); });
+  });
+}
+/* gráfica analógica: o = {xMax,yMin,yMax,xUnit,yUnit,xScale,series:[{pts,color,dash,width}],hlines:[{y,text,color}],texts} */
+function drawAnalog(o){
+  cv.style.height=""; prep();
+  const L=58,R=18,T=18,B=34;
+  const X=(x)=>L+(x/o.xMax)*(W-L-R), Y=(y)=>T+(1-(y-o.yMin)/(o.yMax-o.yMin))*(Hh-T-B);
+  const mute=css("mute"), line=css("line");
+  ctx.font="11px system-ui"; ctx.fillStyle=mute; ctx.strokeStyle=line; ctx.lineWidth=1;
+  const xs=o.xScale||1, sx=niceStep(o.xMax*xs,8);
+  ctx.textAlign="center";
+  for(let v=0; v<=o.xMax*xs+1e-9; v+=sx){const x=X(v/xs);ctx.globalAlpha=.5;ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,Hh-B);ctx.stroke();ctx.globalAlpha=1;ctx.fillText(fmt(v,sx<1?(sx<.1?2:1):0),x,Hh-B+15);}
+  const sy=niceStep(o.yMax-o.yMin,5); ctx.textAlign="right";
+  for(let v=Math.ceil(o.yMin/sy)*sy; v<=o.yMax+1e-9; v+=sy){const y=Y(v);ctx.globalAlpha=.5;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(W-R,y);ctx.stroke();ctx.globalAlpha=1;ctx.fillText(fmt(v,sy<1?1:0),L-6,y+4);}
+  ctx.textAlign="right"; ctx.fillText(o.xUnit,W-R,Hh-3); ctx.save(); ctx.translate(13,T+(Hh-T-B)/2); ctx.rotate(-Math.PI/2); ctx.textAlign="center"; ctx.fillText(o.yUnit,0,0); ctx.restore();
+  (o.hlines||[]).forEach(h=>{const y=Y(h.y);ctx.strokeStyle=h.color;ctx.setLineDash([6,5]);ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(W-R,y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=h.color;ctx.textAlign="right";ctx.font="600 12px system-ui";ctx.fillText(h.text,W-R-4,y-6);});
+  (o.series||[]).forEach(s=>{ctx.strokeStyle=s.color;ctx.lineWidth=s.width||2.2;ctx.setLineDash(s.dash||[]);ctx.beginPath();s.pts.forEach(([x,y],k)=>k?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y)));ctx.stroke();ctx.setLineDash([]);});
+  (o.dots||[]).forEach(d=>{ctx.fillStyle=d.color;ctx.beginPath();ctx.arc(X(d.x),Y(d.y),5,0,7);ctx.fill(); if(d.text){ctx.font="600 12px system-ui";ctx.textAlign=d.align||"left";ctx.fillText(d.text,X(d.x)+(d.align==="right"?-9:9),Y(d.y)-8);}});
+  return {X,Y};
+}
+function box(x,y,w,h,text,fill,stroke,txtColor){
+  ctx.fillStyle=fill; ctx.strokeStyle=stroke; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.roundRect(x,y,w,h,8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle=txtColor||css("ink"); ctx.textAlign="center"; ctx.font="600 12.5px system-ui";
+  const lines=text.split("\n"); lines.forEach((s,k)=>ctx.fillText(s,x+w/2,y+h/2+4+(k-(lines.length-1)/2)*16));
+}
+function arrow(x0,y0,x1,y1,color,label){
+  ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(x0,y0); ctx.lineTo(x1,y1); ctx.stroke();
+  const a=Math.atan2(y1-y0,x1-x0); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x1-9*Math.cos(a-.4),y1-9*Math.sin(a-.4)); ctx.lineTo(x1-9*Math.cos(a+.4),y1-9*Math.sin(a+.4)); ctx.fill();
+  if(label){ctx.font="11.5px system-ui";ctx.textAlign="center";ctx.fillText(label,(x0+x1)/2,(y0+y1)/2-7);}
+}
+
+/* ============ Controles ============ */
+function ctl(){
+  const root=$("#controls");
+  return {
+    button(label,fn,primary){const b=H("button",primary?{class:"primary"}:{},label);b.addEventListener("click",fn);root.appendChild(b);return b;},
+    select(label,opts,val,fn){const l=H("label",{},label+" ");const s=H("select");opts.forEach(([v,t])=>{const o=H("option",{value:v},t);if(String(v)===String(val))o.selected=true;s.appendChild(o);});s.addEventListener("change",()=>fn(s.value));l.appendChild(s);root.appendChild(l);return s;},
+    range(label,min,max,step,val,fn,show){const l=H("label",{},label+" ");const r=H("input",{type:"range",min,max,step,value:val});const v=H("span",{class:"val"},show(val));r.addEventListener("input",()=>{v.textContent=show(+r.value);fn(+r.value);});l.appendChild(r);l.appendChild(v);root.appendChild(l);return r;},
+    check(label,val,fn){const l=H("label",{});const c=H("input",{type:"checkbox"});c.checked=val;c.addEventListener("change",()=>fn(c.checked));l.appendChild(c);l.appendChild(document.createTextNode(" "+label));root.appendChild(l);return c;},
+    text(label,val,fn,attrs={}){const l=H("label",{},label+" ");const t=H("input",Object.assign({type:"text",value:val},attrs));t.addEventListener("input",()=>fn(t.value));l.appendChild(t);root.appendChild(l);return t;},
+    br(){root.appendChild(H("div",{style:"flex-basis:100%;height:0"}));},
+  };
+}
+const readout=(html)=>{$("#readout").innerHTML=html;};
+
+/* ============ Demostraciones ============ */
+const DEMOS={};
+
+/* ---- GPIO digital ---- */
+DEMOS.gpio={
+  title:(p)=> p.funcs.some(f=>f.fam==="inonly")? `${p.name}: entrada digital (solo entrada)` : `${p.name}: entrada y salida digital`,
+  intro:"Un GPIO digital solo entiende dos niveles. Como <b>salida</b>, el pin se conecta por dentro a 3,3 V (1) o a GND (0). Como <b>entrada</b>, compara el voltaje que le llega con dos umbrales: por encima de V<sub>IH</sub> = 2,48 V lee 1, por debajo de V<sub>IL</sub> = 0,83 V lee 0, y en medio el resultado no está garantizado.",
+  q:"El pin está como entrada, sin nada conectado y sin pull-up ni pull-down. ¿Qué lee <code>digitalRead</code>?",
+  a:"Nada fiable: el pin «flota» y lee 0 o 1 según el ruido y la carga que le quede. Por eso se pone una pull-up o pull-down. En GPIO34 a 39 no hay internas: hay que ponerlas por fuera.",
+  check:"<b>En tu placa:</b> pon el pin como salida en 1 y mide con el multímetro entre el pin y GND: casi 3,3 V. En 0: casi 0 V.",
+  mount(p,fn,c){
+    const inOnly=p.funcs.some(f=>f.fam==="inonly");
+    const st={mode: inOnly?"in":"out", hist:[0], vin:1.0, pull:"none", floating:false};
+    const draw=()=>{
+      if(st.mode==="out"){
+        const ev=st.hist.map((v,k)=>[k,v]);
+        drawDigital({tMax:Math.max(8,st.hist.length),unit:"clicks",traces:[{label:`${p.name}\n(salida)`,color:FAM.gpio.c,ev,labels:st.hist.map((v,k)=>({t:k+0.5,text:v?"3,3 V":"0 V",atLevel:true}))}]});
+        readout(`Último <code>digitalWrite(${p.name.slice(4)}, ${st.hist.at(-1)?"HIGH":"LOW"})</code>: el pin está a <b>${st.hist.at(-1)?"≈ 3,3 V":"≈ 0 V"}</b>. Cada click agrega un tramo a la gráfica.`);
+      } else drawInput();
+    };
+    const drawInput=()=>{
+      prep();
+      const L=50,R=30,y=Hh*0.5,X=(v)=>L+(v/3.6)*(W-L-R);
+      const zones=[[0,0.83,"#3a7bd5","lee 0"],[0.83,2.48,"#888","zona indefinida"],[2.48,3.6,"#3ecf6e","lee 1"]];
+      zones.forEach(([a,b,c,t])=>{ctx.fillStyle=c;ctx.globalAlpha=.28;ctx.fillRect(X(a),y-28,X(b)-X(a),56);ctx.globalAlpha=1;ctx.fillStyle=css("ink");ctx.font="600 12.5px system-ui";ctx.textAlign="center";ctx.fillText(t,(X(a)+X(b))/2,y+48);});
+      ctx.fillStyle=css("mute");ctx.font="11px system-ui";
+      [0,0.83,1.65,2.48,3.3,3.6].forEach(v=>{ctx.textAlign="center";ctx.fillText(fmt(v)+" V",X(v),y-38);ctx.strokeStyle=css("line");ctx.beginPath();ctx.moveTo(X(v),y-30);ctx.lineTo(X(v),y+30);ctx.stroke();});
+      let v, txt;
+      if(st.floating){
+        if(st.pull==="up"){v=3.3;txt="pull-up: la resistencia interna (≈ 45 kΩ) lleva el pin a 3,3 V → lee <b>1</b>";}
+        else if(st.pull==="down"){v=0;txt="pull-down: la resistencia interna lleva el pin a 0 V → lee <b>0</b>";}
+        else{v=null;txt="pin al aire sin pull: el voltaje no está definido → lee <b>0 o 1 al azar</b> (ruido)";}
+      } else {v=st.vin; const r=v>=2.48?1:(v<=0.83?0:null); txt=`entra ${fmt(v)} V → lee <b>${r===null?"no garantizado (zona indefinida)":r}</b>`;}
+      if(v!==null){ctx.fillStyle=css("accent");ctx.beginPath();ctx.moveTo(X(v),y-26);ctx.lineTo(X(v)-8,y-42+0);ctx.lineTo(X(v)+8,y-42);ctx.fill();ctx.fillRect(X(v)-1.5,y-26,3,52);}
+      else{ctx.fillStyle=css("accent");ctx.font="600 13px system-ui";ctx.textAlign="center";ctx.fillText("? ? ?",X(1.65),y+5);}
+      ctx.fillStyle=css("warn")||"#ffb35c";
+      ctx.fillStyle="#ff6b6b";ctx.textAlign="right";ctx.font="11px system-ui";ctx.fillText("máximo 3,6 V: 5 V daña el pin",W-R,y+70);
+      readout(`${p.name} como entrada: ${txt}.`);
+    };
+    if(!inOnly) c.select("Modo:",[["out","Salida"],["in","Entrada"]],st.mode,(v)=>{st.mode=v;rebuild();});
+    const rebuild=()=>{
+      // reconstruye solo los controles del modo
+      $("#controls").innerHTML=""; const cc=ctl();
+      if(!inOnly) cc.select("Modo:",[["out","Salida"],["in","Entrada"]],st.mode,(v)=>{st.mode=v;rebuild();});
+      if(st.mode==="out"){
+        cc.button("digitalWrite LOW (0)",()=>{st.hist.push(0);draw();});
+        cc.button("digitalWrite HIGH (1)",()=>{st.hist.push(1);draw();},true);
+        cc.button("Borrar",()=>{st.hist=[0];draw();});
+      } else {
+        cc.check("Nada conectado (pin al aire)",st.floating,(v)=>{st.floating=v;draw();});
+        const s=cc.select("Resistencia interna:",[["none","ninguna"],["up","pull-up"],["down","pull-down"]],st.pull,(v)=>{st.pull=v;draw();});
+        if(inOnly){s.disabled=true; s.title="GPIO34–39 no tienen pull-up ni pull-down internas";}
+        cc.range("Voltaje que entra:",0,3.6,0.01,st.vin,(v)=>{st.vin=v;st.floating=false;rebuild();},(v)=>fmt(v)+" V");
+        if(inOnly) $("#controls").appendChild(H("span",{class:"hint"},"Sin pull internas: el menú está bloqueado. Botón «Salida» tampoco existe en este pin."));
+      }
+      draw();
+    };
+    rebuild();
+  }
+};
+
+/* ---- PWM ---- */
+DEMOS.pwm={
+  title:(p)=>`${p.name}: PWM con el periférico LEDC`,
+  intro:"El PWM no saca un voltaje intermedio: conmuta el pin entre 0 y 3,3 V muy rápido. Lo que cambia es el <b>ciclo de trabajo</b> (qué fracción del periodo está en 1). Un LED, un motor o un multímetro responden al <b>promedio</b>. El periférico LEDC genera la onda solo, sin gastar CPU.",
+  q:"Con ciclo de trabajo de 25 % y 3,3 V, ¿qué voltaje marca un multímetro en DC en el pin? ¿Ese voltaje existe alguna vez en el pin?",
+  a:"≈ 0,83 V (0,25 · 3,3). Pero el pin nunca está a 0,83 V: alterna entre 0 y 3,3 V y el multímetro promedia.",
+  check:"<b>En tu placa:</b> pon un LED con su resistencia y sube el ciclo de trabajo: el brillo sigue al promedio. Con el multímetro en DC verás el promedio, no la onda.",
+  mount(p,fn,c){
+    const st={f:1000,d:25,bits:8};
+    const draw=()=>{
+      const T=1/st.f, tMax=3*T, sc=T>=1e-3?1e3:1e6, unit=T>=1e-3?"ms":"µs";
+      const ev=[[0,st.d>0?1:0]]; for(let k=0;k<3;k++){ if(st.d>0&&st.d<100){ev.push([k*T,1]);ev.push([k*T+st.d/100*T,0]);} }
+      const pts=[]; let v=ev[0][1]; pts.push([0,v*3.3]); for(const [t,nv] of ev.slice(1)){pts.push([t*sc,v*3.3]);pts.push([t*sc,nv*3.3]);v=nv;} pts.push([tMax*sc,v*3.3]);
+      const avg=st.d/100*3.3;
+      drawAnalog({xMax:tMax*sc,yMin:-0.2,yMax:3.7,xUnit:unit,yUnit:"V",series:[{pts,color:FAM.pwm.c}],hlines:[{y:avg,text:"promedio "+fmt(avg)+" V",color:css("accent")}]});
+      const maxF=80e6/Math.pow(2,st.bits), val=Math.round(st.d/100*(Math.pow(2,st.bits)-1));
+      readout(`Periodo ${fmt(T*sc, 2)} ${unit} · en alto ${fmt(st.d/100*T*sc,2)} ${unit} · <code>ledcWrite(canal, ${val})</code> con ${st.bits} bits (0 a ${Math.pow(2,st.bits)-1}).<br>`+
+        (st.f>maxF?`<span class=warn>Con ${st.bits} bits, el LEDC llega como máximo a ${fmt(maxF/1000,1)} kHz (reloj de 80 MHz ÷ 2<sup>${st.bits}</sup>): baja la resolución o la frecuencia.</span>`:`Con ${st.bits} bits la frecuencia máxima es ${fmt(maxF/1000,1)} kHz (80 MHz ÷ 2<sup>${st.bits}</sup>): más resolución = menos frecuencia.`));
+    };
+    c.select("Frecuencia:",[[50,"50 Hz (servo)"],[1000,"1 kHz"],[5000,"5 kHz"],[20000,"20 kHz (motor, inaudible)"],[312500,"312,5 kHz"]],st.f,(v)=>{st.f=+v;draw();});
+    const r=c.range("Ciclo de trabajo:",0,100,0.5,st.d,(v)=>{st.d=v;draw();},(v)=>fmt(v,1)+" %");
+    c.select("Resolución:",[[8,"8 bits"],[10,"10 bits"],[13,"13 bits"]],st.bits,(v)=>{st.bits=+v;draw();});
+    c.button("Ejemplo servo: 50 Hz y 1,5 ms",()=>{st.f=50;st.d=7.5;selectReset();},true);
+    const selectReset=()=>{const s=$("#controls select");s.value="50";r.value=7.5;r.dispatchEvent(new Event("input"));};
+    draw();
+  }
+};
+
+/* ---- DAC ---- */
+DEMOS.dac={
+  title:(p)=>`${p.name}: DAC de 8 bits (salida analógica de verdad)`,
+  intro:"El DAC convierte un número de 0 a 255 en un voltaje fijo, sin conmutar. Solo hay 256 niveles: el escalón es 3,3 V / 255 ≈ 13 mV (modelo ideal; el rango real de salida está por verificar). Para sacar una onda, el programa escribe valores uno tras otro: sale una escalera que se parece más a la onda cuantas más muestras tiene.",
+  q:"Si escribes 128 en el DAC, ¿qué hay en el pin: un PWM al 50 % o un voltaje fijo? ¿De cuánto?",
+  a:"Un voltaje fijo de ≈ 1,66 V (128/255 · 3,3 en el modelo ideal). Esa es la diferencia con el PWM: el DAC no conmuta, el voltaje está ahí todo el tiempo.",
+  check:"<b>En tu placa:</b> <code>dacWrite("+"25, 128)</code> y mide con el multímetro: compara con el valor del modelo ideal.",
+  mount(p,fn,c){
+    const st={mode:"dc",val:128,n:16};
+    const draw=()=>{
+      if(st.mode==="dc"){
+        const v=st.val/255*3.3;
+        drawAnalog({xMax:1,yMin:-0.2,yMax:3.7,xUnit:"tiempo",yUnit:"V",series:[{pts:[[0,v],[1,v]],color:FAM.dac.c,width:3}],hlines:[{y:v,text:fmt(v,3)+" V",color:css("accent")}]});
+        readout(`<code>dacWrite(${p.name.slice(4)}, ${st.val})</code> → ${st.val}/255 · 3,3 V = <b>${fmt(v,3)} V</b> (ideal), constante.`);
+      } else {
+        const pts=[], ideal=[];
+        for(let k=0;k<=200;k++){const x=k/200;ideal.push([x,1.65+1.6*Math.sin(2*Math.PI*x)]);}
+        for(let k=0;k<st.n;k++){const code=Math.round(127.5+127.5*Math.sin(2*Math.PI*k/st.n)), v=code/255*3.3; pts.push([k/st.n,v]); pts.push([(k+1)/st.n,v]);}
+        drawAnalog({xMax:1,yMin:-0.2,yMax:3.7,xUnit:"un periodo",yUnit:"V",series:[{pts:ideal,color:css("mute"),dash:[5,5],width:1.5},{pts,color:FAM.dac.c}]});
+        readout(`${st.n} muestras por periodo: cada escalón dura 1/${st.n} del periodo. Línea punteada = el seno que querías. Más muestras = escalera más fina, pero el programa tiene que escribir más rápido.`);
+      }
+    };
+    c.select("Modo:",[["dc","Valor fijo"],["sin","Seno con muestras"]],st.mode,(v)=>{st.mode=v;draw();});
+    c.range("Valor:",0,255,1,st.val,(v)=>{st.val=v;st.mode="dc";$("#controls select").value="dc";draw();},(v)=>String(v));
+    c.select("Muestras por periodo:",[[4,"4"],[8,"8"],[16,"16"],[64,"64"]],st.n,(v)=>{st.n=+v;st.mode="sin";$("#controls select").value="sin";draw();});
+    draw();
+  }
+};
+
+/* ---- ADC ---- */
+DEMOS.adc={
+  title:(p,fn)=>`${p.name}: ${fn.name} (convertidor analógico a digital)`,
+  intro:"El ADC mide un voltaje y lo convierte en un número entero. Con 12 bits hay 4096 escalones (0 a 4095). Aquí se usa el <b>modelo ideal</b>: 0 V → 0 y 3,3 V → 4095. El ADC real del ESP32 no es lineal cerca de los extremos y su rango depende de la atenuación: eso no está dibujado porque no está medido.",
+  q:"Con 12 bits y 3,3 V como fondo de escala, ¿cuántos milivoltios vale un escalón (1 LSB)?",
+  a:"3,3 V / 4096 ≈ 0,8 mV. Prueba con 3 bits: el escalón sube a 3,3/8 ≈ 0,41 V y la escalera se ve a simple vista.",
+  check:"<b>En tu placa:</b> pon un potenciómetro entre 3V3 y GND con el cursor al pin, lee <code>analogRead</code> y compara con el voltaje del multímetro: la diferencia con la recta ideal es la no linealidad real.",
+  mount(p,fn,c){
+    const adc2=fn.fam==="adc2";
+    const st={v:1.2,bits:12,wifi:false};
+    const draw=()=>{
+      const N=Math.pow(2,st.bits), code=Math.min(N-1,Math.floor(st.v/3.3*N));
+      const pts=[]; for(let k=0;k<N && k<4096;k++){ if(N>64){ if(k===0){pts.push([0,0]);} continue;} pts.push([k*3.3/N,k]); pts.push([(k+1)*3.3/N,k]); }
+      if(N>64) pts.push([3.3,N-1]);
+      const blocked=adc2&&st.wifi;
+      drawAnalog({xMax:3.3,yMin:0,yMax:N-1,xUnit:"V que entra",yUnit:"lectura",series:[{pts,color:adc2?FAM.adc2.c:FAM.adc1.c}],dots: blocked?[]:[{x:st.v,y:code,color:css("accent"),text:String(code),align: st.v>2.6?"right":"left"}]});
+      if(blocked){ctx.fillStyle="#ff6b6b";ctx.font="700 16px system-ui";ctx.textAlign="center";ctx.fillText("ADC2 ocupado por el Wi-Fi: la lectura no se completa",W/2,Hh/2);}
+      readout(blocked?`<span class=warn>Con el Wi-Fi encendido, el ADC2 lo usa la radio y <code>analogRead</code> en ${p.name} falla (regla de ESP-IDF, por verificar). Usa un pin de ADC1 (GPIO32–39).</span>`:
+        `Entra ${fmt(st.v)} V → lectura <b>${code}</b> de ${N-1}. Un escalón vale 3,3 V / ${N} = <b>${fmt(3300/N, N>64?2:0)} mV</b>. Para volver al voltaje: V ≈ lectura · 3,3 / ${N}.`);
+    };
+    c.range("Voltaje que entra:",0,3.3,0.01,st.v,(v)=>{st.v=v;draw();},(v)=>fmt(v)+" V");
+    c.select("Resolución:",[[3,"3 bits (para ver la escalera)"],[4,"4 bits"],[12,"12 bits (la real)"]],st.bits,(v)=>{st.bits=+v;draw();});
+    if(adc2) c.check("Wi-Fi encendido",st.wifi,(v)=>{st.wifi=v;draw();});
+    else $("#controls").appendChild(H("span",{class:"hint"},"ADC1: funciona con el Wi-Fi encendido."));
+    draw();
+  }
+};
+
+/* ---- Touch ---- */
+DEMOS.touch={
+  title:(p,fn)=>`${p.name}: ${fn.name} (sensor capacitivo)`,
+  intro:"El pin, con lo que tenga conectado (un cable, una placa de cobre), forma un capacitor. El sensor lo carga y lo descarga una y otra vez y <b>cuenta cuántas veces lo logra en una ventana de tiempo fija</b>. Tu dedo agrega capacitancia: cada carga tarda más y caben menos ciclos.",
+  q:"Cuando tocas el pin, ¿la lectura de <code>touchRead</code> sube o baja en el ESP32?",
+  a:"Baja: más capacitancia → cada ciclo de carga y descarga es más lento → en la ventana fija caben menos ciclos. (En el ESP32-S2 y S3 la lectura sube al tocar: por verificar.)",
+  check:"<b>En tu placa:</b> pega un cable al pin, imprime <code>touchRead</code> en el monitor serie y toca la punta: el número cae. Elige el umbral entre los dos valores.",
+  mount(p,fn,c){
+    const st={touch:false};
+    const draw=(reveal)=>{
+      const per=st.touch?1.6:1.0, Wn=10, pts=[];
+      for(let t=0;t<=Wn+1e-9;t+=0.02){const ph=(t%per)/per; pts.push([t,ph<0.5?0.6+2*ph*1.8:2.4-2*(ph-0.5)*1.8]);}
+      const n=Math.floor(Wn/per);
+      drawAnalog({xMax:Wn,yMin:0,yMax:3.3,xUnit:"tiempo (unidades de ejemplo)",yUnit:"V en el pin",series:[{pts,color:FAM.touch.c}],hlines:[{y:2.4,text:"umbral alto",color:css("mute")},{y:0.6,text:"umbral bajo",color:css("mute")}]});
+      ctx.fillStyle=css("accent");ctx.font="700 14px system-ui";ctx.textAlign="left";ctx.fillText(`ciclos en la ventana: ${n}`,70,34);
+      readout(`${st.touch?"Tocando":"Sin tocar"}: caben <b>${n}</b> ciclos en la ventana. <span style="color:var(--mute)">Dibujo cualitativo: los tiempos, umbrales y cuentas son de ejemplo, no medidos.</span>`);
+    };
+    c.button("Tocar / soltar el pin",()=>{st.touch=!st.touch;draw();},true);
+    draw();
+  }
+};
+
+/* ---- UART ---- */
+function uartFrame(byte,Tb,t0){const ev=[[0,1],[t0,0]];for(let k=0;k<8;k++) ev.push([t0+(k+1)*Tb,(byte>>k)&1]);ev.push([t0+9*Tb,1]);return ev;}
+DEMOS.uart={
+  title:(p,fn)=>`${p.name}: ${fn.name} (UART${fn.port})`,
+  intro:"El UART no tiene reloj compartido: los dos equipos acuerdan la velocidad (baudios) de antemano. La línea descansa en <b>1</b>. Un byte sale así: <b>bit de inicio (0)</b>, 8 bits de datos <b>empezando por el menos significativo (b0)</b> y <b>bit de parada (1)</b>. El receptor detecta el flanco de bajada del inicio y lee cada bit <b>en su centro</b>, contando tiempo con su propio reloj. TX de uno va al RX del otro.",
+  q:"Si envías 'A' (0x41 = 0100 0001), ¿cuál es el primer bit de datos que sale por el cable? ¿En qué nivel está la línea cuando no se transmite nada?",
+  a:"b0 = 1, porque el UART manda primero el bit menos significativo. En reposo la línea está en 1: por eso el inicio es un 0, y ese primer flanco de bajada avisa que empieza un byte.",
+  check:"<b>En tu placa:</b> une TX2 (GPIO17) con RX2 (GPIO16) con un cable, manda un byte por <code>Serial2</code> y léelo de vuelta. Luego configura velocidades distintas en TX y RX y mira la basura que llega.",
+  mount(p,fn,c){
+    const st={ch:"A",btx:9600,brx:9600};
+    const isTx=fn.sig==="tx";
+    const other = fn.port===0? "USB-serie" : "otro equipo";
+    const pinTx = isTx? p.name : (fn.port===0?"GPIO1":"GPIO17"), pinRx = isTx? (fn.port===0?"GPIO3":"GPIO16") : p.name;
+    let model;
+    const build=()=>{
+      const byte=(st.ch.charCodeAt(0)||65)&0xFF;
+      const Tb=1e6/st.btx, Tr=1e6/st.brx, t0=1.5*Tb;
+      const ev=uartFrame(byte,Tb,t0);
+      const samp=[]; for(let k=0;k<10;k++){const t=t0+(k+0.5)*Tr; samp.push([t,levelAt(ev,t)]);}
+      const tMax=Math.max(t0+11.5*Tb, samp[9][0]+1.2*Tr);
+      let rx=0; for(let k=0;k<8;k++) rx|=samp[k+1][1]<<k;
+      const frameErr = samp[0][1]!==0 || samp[9][1]!==1;
+      const names=["inicio","b0","b1","b2","b3","b4","b5","b6","b7","parada"];
+      const labels=names.map((n,k)=>({t:t0+(k+0.5)*Tb,text:k===0?"0":k===9?"1":String((byte>>(k-1))&1),bold:true}));
+      const under=names.map((n,k)=>({t:t0+(k+0.5)*Tb,text:n}));
+      const regions=[{t0,t1:t0+Tb,color:"#ff6b6b"},{t0:t0+Tb,t1:t0+9*Tb,color:FAM.uart.c},{t0:t0+9*Tb,t1:t0+10*Tb,color:"#7cc4ff"}];
+      const marks=samp.map(([t])=>({t,color:css("accent")}));
+      const rxLabels=samp.map(([t,v])=>({t,text:String(v),color:css("accent"),bold:true}));
+      model={tMax,unit:"µs",traces:[
+        {label:isTx?`TX del ESP32\n${pinTx}`:`TX del\n${other}`,color:FAM.uart.c,ev,labels,under,regions},
+        {label:isTx?`RX del\n${other}`:`RX del ESP32\n${pinRx}`,color:"#7cc4ff",ev,marks,labels:rxLabels},
+      ], spans:[{t0:0,t1:t0,text:"reposo",color:css("mute")},{t0,t1:t0+10*Tb,text:`trama de 10 bits: ${fmt(10*Tb,1)} µs`}]};
+      const ok=!frameErr && rx===byte;
+      const show=(b)=> (b>=32&&b<127)?`'${String.fromCharCode(b)}'`:"(no imprimible)";
+      readout(`Enviado ${show(byte)} = ${hex2(byte)} = ${bin8(byte)} (b7…b0). Un bit dura 1/${st.btx} s = <b>${fmt(Tb,2)} µs</b>.<br>`+
+        `El receptor (a ${st.brx} baudios) leyó en los puntos azules: <b>${hex2(rx)} ${show(rx)}</b> `+
+        (ok?"✓ correcto.":`<span class=warn>✗ ${frameErr?"error de trama (el bit de parada no salió en 1)":"byte equivocado"}: las velocidades no coinciden.</span>`));
+    };
+    const draw=(r)=>drawDigital(model,r);
+    c.text("Carácter:",st.ch,(v)=>{st.ch=v.slice(-1)||"A";build();draw();},{maxlength:1,size:2});
+    c.select("Baudios del transmisor:",[[9600,"9600"],[115200,"115200"]],st.btx,(v)=>{st.btx=+v;build();draw();});
+    c.select("Baudios del receptor:",[[9600,"9600"],[8000,"8000 (mal)"],[11000,"11000 (mal)"],[115200,"115200"]],st.brx,(v)=>{st.brx=+v;build();draw();});
+    c.button(isTx?"Enviar":"Recibir",()=>{build();play(draw,model.tMax);},true);
+    build(); draw();
+  }
+};
+
+/* ---- RTS / CTS ---- */
+DEMOS.flow={
+  title:(p,fn)=>`${p.name}: ${fn.name} (control de flujo por hardware)`,
+  intro:"Dos líneas extra para que el receptor diga «espera». El receptor mantiene su <b>RTS</b> en 0 mientras tiene espacio; ese cable llega al <b>CTS</b> del transmisor. Si el receptor se llena, sube RTS a 1: el transmisor termina el byte que empezó y no arranca otro hasta que CTS vuelva a 0. Las dos son activas en bajo.",
+  q:"CTS está en 1. ¿El transmisor puede empezar un byte nuevo?",
+  a:"No: CTS es activa en bajo, así que en 1 significa «espera». El byte que ya empezó se termina; el siguiente espera a que CTS baje.",
+  check:"<b>En tu placa:</b> RTS y CTS solo sirven si el otro equipo también los usa y si los activas en el programa (<code>setHwFlowCtrlMode</code> en Arduino, por verificar).",
+  mount(p,fn,c){
+    const st={busy:true};
+    const isCts=fn.sig==="cts";
+    const draw=(r)=>{
+      const Tb=1, bytes=[0x4F,0x4B,0x21]; let t=1; const ev=[[0,1]], spans=[], cts=[[0,0]];
+      bytes.forEach((b,i)=>{
+        if(i===1&&st.busy){ cts.push([t-0.5,1]); spans.push({t0:t,t1:t+14,text:"CTS en 1: el transmisor espera",color:"#ff6b6b"}); t+=14; cts.push([t-1,0]); }
+        const f=uartFrame(b,Tb,t).slice(1); ev.push(...f); spans.push({t0:t,t1:t+10,text:`byte '${String.fromCharCode(b)}'`}); t+=11;
+      });
+      drawDigital({tMax:t+1,unit:"tiempos de bit",traces:[
+        {label:isCts?"TX del ESP32":"TX del otro\n→ RX del ESP32",color:FAM.uart.c,ev},
+        {label:isCts?"CTS del ESP32\n"+p.name:"RTS del ESP32\n"+p.name,color:FAM.flow.c,ev:cts},
+      ],spans},r);
+      readout(st.busy?`${isCts?"El otro equipo":"El ESP32"} se llenó después del primer byte y subió la línea a 1: ${isCts?"el ESP32":"el otro equipo"} no envía nada hasta que vuelve a 0.`:"El receptor siempre tiene espacio: la línea se queda en 0 y los bytes salen seguidos.");
+    };
+    c.check("El receptor se llena después del primer byte",st.busy,(v)=>{st.busy=v;draw();});
+    c.button("Enviar 3 bytes",()=>play(draw,60),true);
+    draw();
+  }
+};
+
+/* ---- I2C ---- */
+DEMOS.i2c={
+  title:(p,fn)=>`${p.name}: ${fn.name} del I2C`,
+  intro:"Dos cables compartidos por todos los equipos del bus: <b>SCL</b> (reloj, lo da el maestro) y <b>SDA</b> (datos). Nadie empuja la línea a 1: hay <b>resistencias pull-up</b> y cada equipo solo puede tirarla a 0 (drenador abierto). El dato se cambia con SCL en 0 y se lee con SCL en 1. Por eso, si SDA cambia con SCL en 1, es una señal especial: <b>START</b> (baja) o <b>STOP</b> (sube). Tras cada byte, el que recibe responde <b>ACK</b> tirando SDA a 0.",
+  q:"Envías la dirección 0x40 y ningún equipo del bus tiene esa dirección. ¿En qué nivel queda SDA en el noveno pulso de reloj, y por qué?",
+  a:"En 1 (NACK): nadie tira la línea a 0 y la pull-up la deja arriba. El maestro ve el NACK y manda STOP. Así funciona <code>i2cdetect</code>: prueba cada dirección y anota las que responden ACK.",
+  check:"<b>En tu placa:</b> conecta un módulo I2C (el PCA9685, por ejemplo) a GPIO21/22 y corre un escáner I2C: debe aparecer su dirección (0x40). Desconéctalo y ya no aparece: es el NACK.",
+  mount(p,fn,c){
+    const st={addr:0x40,rw:0,data:0x2A,nack:false};
+    let model;
+    const build=()=>{
+      const sda=[[0,1]], scl=[[0,1]], reg=[], lab=[], spans=[];
+      const M=FAM.i2c.c, Sl="#ffb35c", Nn="#9aa0a6";
+      sda.push([1,0]); scl.push([1.5,0]); spans.push({t0:0.6,t1:1.5,text:"START",color:"#ff6b6b"});
+      let t=1.5;
+      const bit=(v,drv,name)=>{sda.push([t+0.15,v]); scl.push([t+0.5,1]); scl.push([t+1,0]); reg.push({t0:t,t1:t+1,color:drv}); lab.push({t:t+0.5,text:String(v),bold:true,color:drv}); t+=1;};
+      const b0=t; for(let k=6;k>=0;k--) bit((st.addr>>k)&1,M); spans.push({t0:b0,t1:t,text:`dirección ${hex2(st.addr)}`});
+      bit(st.rw,M); spans.push({t0:t-1,t1:t,text:st.rw?"R":"W"});
+      bit(st.nack?1:0, st.nack?Nn:Sl); spans.push({t0:t-1,t1:t,text:st.nack?"NACK":"ACK",color:st.nack?"#ff6b6b":Sl});
+      if(!st.nack){
+        const d0=t, drv=st.rw?Sl:M; for(let k=7;k>=0;k--) bit((st.data>>k)&1,drv);
+        spans.push({t0:d0,t1:t,text:`dato ${hex2(st.data)} (${st.rw?"lo envía el esclavo":"lo envía el ESP32"})`,color:drv});
+        bit(st.rw?1:0, st.rw?M:Sl); spans.push({t0:t-1,t1:t,text:st.rw?"NACK":"ACK",color:st.rw?M:Sl});
+      }
+      sda.push([t+0.15,0]); scl.push([t+0.5,1]); sda.push([t+0.85,1]); spans.push({t0:t+0.4,t1:t+1.3,text:"STOP",color:"#ff6b6b"});
+      const tMax=t+1.6;
+      const sclLab=[]; // marcas de lectura en flancos de subida
+      const marks=reg.map(g=>({t:g.t0+0.75,color:css("accent")}));
+      model={tMax,unit:"µs (a 100 kHz)",scale:10,spans,traces:[
+        {label:"SCL\nGPIO22",color:"#c0c4cc",ev:scl},
+        {label:"SDA\nGPIO21",color:M,ev:sda,regions:reg,labels:lab,marks},
+      ]};
+      readout(`Byte de dirección: ${bin8((st.addr<<1)|st.rw)} = ${hex2(st.addr)} desplazada 1 bit + R/W. Colores de SDA: <span style="color:${M}">■ maestro (ESP32)</span> · <span style="color:${Sl}">■ esclavo</span> · <span style="color:${Nn}">■ nadie (la pull-up la deja en 1)</span>. Puntos azules: el receptor lee SDA mientras SCL está en 1.`+
+        (st.nack?" <span class=warn>Nadie respondió: el ESP32 manda STOP y la escritura falla.</span>":""));
+    };
+    const draw=(r)=>drawDigital(model,r);
+    c.select("Dirección:",[[0x40,"0x40 (PCA9685)"],[0x36,"0x36 (AS5600)"],[0x70,"0x70 (TCA9548A)"]],st.addr,(v)=>{st.addr=+v;build();draw();});
+    c.select("Operación:",[[0,"escribir (W)"],[1,"leer (R)"]],st.rw,(v)=>{st.rw=+v;build();draw();});
+    c.text("Dato (hex):",st.data.toString(16).toUpperCase(),(v)=>{const n=parseInt(v,16);if(!isNaN(n)){st.data=n&0xFF;build();draw();}},{size:3,maxlength:2});
+    c.check("Nadie tiene esa dirección (desconectado)",st.nack,(v)=>{st.nack=v;build();draw();});
+    c.button("Transmitir",()=>{build();play(draw,model.tMax,2400);},true);
+    build(); draw();
+  }
+};
+
+/* ---- SPI ---- */
+DEMOS.spi={
+  title:(p,fn)=>`${p.name}: ${fn.name} del bus ${fn.bus}`,
+  intro:"SPI usa cuatro cables: <b>CS</b> (en 0 elige con qué esclavo se habla), <b>SCK</b> (reloj del maestro), <b>MOSI</b> (maestro → esclavo) y <b>MISO</b> (esclavo → maestro). En el modo 0, los datos cambian cuando SCK baja y se leen cuando SCK sube. En cada pulso sale un bit por MOSI <b>y a la vez</b> entra uno por MISO. El ESP32 tiene dos buses SPI libres: <b>VSPI</b> (el de Arduino por defecto) y <b>HSPI</b>; los otros dos manejan la flash interna.",
+  q:"Mientras el ESP32 manda 0xA5 por MOSI, ¿cuándo recibe el byte del esclavo?",
+  a:"Al mismo tiempo: SPI es full-duplex. En los mismos 8 pulsos salen 8 bits por MOSI y entran 8 por MISO. Para leer, el maestro tiene que mandar algo, aunque sea 0x00.",
+  check:"<b>En tu placa:</b> une MOSI con MISO (GPIO23 con GPIO19) y haz <code>SPI.transfer(0xA5)</code>: tiene que devolver 0xA5. Es la prueba de lazo del SPI.",
+  mount(p,fn,c){
+    const pins = fn.bus==="VSPI"? {cs:"GPIO5",sck:"GPIO18",mosi:"GPIO23",miso:"GPIO19",wp:"GPIO22",hd:"GPIO21"} : {cs:"GPIO15",sck:"GPIO14",mosi:"GPIO13",miso:"GPIO12",wp:"GPIO2",hd:"GPIO4"};
+    const st={out:0xA5,inp:0x3C,quad: fn.sig==="wp"||fn.sig==="hd"};
+    let model;
+    const build=()=>{
+      const nb= st.quad?2:8, cs=[[0,1],[0.5,0],[nb+1.5,1]], sck=[[0,0]];
+      for(let k=0;k<nb;k++){sck.push([1+k+0.5,1]);sck.push([1+k+1,0]);}
+      const lane=(bits)=>{const e=[[0,0]];bits.forEach((b,k)=>e.push([1+k,b]));e.push([1+nb,0]);return e;};
+      const marks=[]; for(let k=0;k<nb;k++) marks.push({t:1+k+0.5,color:css("accent")});
+      const lb=(bits,col)=>bits.map((b,k)=>({t:1+k+0.5,text:String(b),bold:true,color:col}));
+      const hl=(name)=> (fn.sig===name);
+      const lbl=(n,pin)=>`${n}\n${pin}${hl(n.toLowerCase())?" ◀":""}`;
+      let traces;
+      if(!st.quad){
+        const ob=[...Array(8)].map((_,k)=>(st.out>>(7-k))&1), ib=[...Array(8)].map((_,k)=>(st.inp>>(7-k))&1);
+        traces=[
+          {label:lbl("CS",pins.cs),color:"#ff6b6b",ev:cs},
+          {label:lbl("SCK",pins.sck),color:"#c0c4cc",ev:sck},
+          {label:lbl("MOSI",pins.mosi),color:FAM.spi.c,ev:lane(ob),labels:lb(ob,FAM.spi.c),marks},
+          {label:lbl("MISO",pins.miso),color:"#ffb35c",ev:lane(ib),labels:lb(ib,"#ffb35c"),marks},
+        ];
+        readout(`Sale ${hex2(st.out)} = ${bin8(st.out)} por MOSI y, en los mismos 8 pulsos, entra ${hex2(st.inp)} = ${bin8(st.inp)} por MISO (bit más significativo primero). Puntos azules: lectura en el flanco de subida de SCK.`);
+      } else {
+        const nib=(k)=>[(st.out>>(4+k))&1,(st.out>>k)&1];
+        traces=[
+          {label:lbl("CS",pins.cs),color:"#ff6b6b",ev:cs},
+          {label:lbl("SCK",pins.sck),color:"#c0c4cc",ev:sck},
+          {label:`IO3 (HD)\n${pins.hd}${hl("hd")?" ◀":""}`,color:FAM.spi.c,ev:lane(nib(3)),labels:lb(nib(3),FAM.spi.c),marks},
+          {label:`IO2 (WP)\n${pins.wp}${hl("wp")?" ◀":""}`,color:FAM.spi.c,ev:lane(nib(2)),labels:lb(nib(2),FAM.spi.c),marks},
+          {label:`IO1 (MISO)\n${pins.miso}`,color:FAM.spi.c,ev:lane(nib(1)),labels:lb(nib(1),FAM.spi.c),marks},
+          {label:`IO0 (MOSI)\n${pins.mosi}`,color:FAM.spi.c,ev:lane(nib(0)),labels:lb(nib(0),FAM.spi.c),marks},
+        ];
+        readout(`Modo quad: ${hex2(st.out)} = ${bin8(st.out)} sale en <b>2 pulsos</b> en vez de 8, 4 bits por pulso (IO3 lleva b7 y b3, IO0 lleva b4 y b0). Aquí WP y HD dejan de ser «protección de escritura» y «pausa» y se vuelven líneas de datos. Así lee el ESP32 su flash.`);
+      }
+      model={tMax:st.quad?4.5:10.5,unit:"pulsos de SCK",traces};
+    };
+    const draw=(r)=>drawDigital(model,r);
+    c.text("Byte que sale (hex):",st.out.toString(16).toUpperCase(),(v)=>{const n=parseInt(v,16);if(!isNaN(n)){st.out=n&0xFF;build();draw();}},{size:3,maxlength:2});
+    c.text("Byte que entra (hex):",st.inp.toString(16).toUpperCase(),(v)=>{const n=parseInt(v,16);if(!isNaN(n)){st.inp=n&0xFF;build();draw();}},{size:3,maxlength:2});
+    c.check("Modo quad (4 líneas de datos)",st.quad,(v)=>{st.quad=v;build();draw();});
+    c.button("Transferir",()=>{build();play(draw,model.tMax);},true);
+    build(); draw();
+  }
+};
+
+/* ---- RTC GPIO y deep sleep ---- */
+DEMOS.rtc={
+  title:(p,fn)=>`${p.name}: ${fn.name} (sigue vivo en deep sleep)`,
+  intro:"En <b>deep sleep</b> el ESP32 apaga casi todo: los núcleos, la RAM principal, el Wi-Fi y la mayoría de los periféricos. Solo queda encendido el <b>dominio RTC</b>: su temporizador, el coprocesador ULP, una memoria pequeña y los <b>RTC GPIO</b>. Por eso solo un RTC GPIO puede despertar al chip con un cambio de nivel.",
+  q:"Al despertar de deep sleep, ¿el programa sigue en la línea donde se durmió?",
+  a:"No: arranca de nuevo desde el principio (<code>setup</code>), porque la RAM principal se apagó. Lo que quieras conservar va en la memoria RTC (<code>RTC_DATA_ATTR</code> en Arduino).",
+  check:"<b>En tu placa:</b> configura <code>esp_sleep_enable_ext0_wakeup</code> con este pin y un botón a GND (con pull-up), duerme el chip y pulsa: el monitor serie muestra el arranque de nuevo.",
+  mount(p,fn,c){
+    const st={state:"awake"};
+    const draw=()=>{
+      prep();
+      const asleep=st.state==="asleep", off="#3a3d44", on1="#1f6f45", on2="#7a3326";
+      box(20,20,W*0.55-30,Hh-40,"",asleep?off:on1,"#555");
+      ctx.fillStyle="#fff";ctx.font="700 14px system-ui";ctx.textAlign="left";ctx.fillText("Dominio digital",34,44);
+      ctx.font="12.5px system-ui";["Núcleos (CPU)","RAM principal","Wi-Fi y Bluetooth","UART, SPI, I2C, LEDC…","GPIO normales"].forEach((s,k)=>ctx.fillText((asleep?"✕ ":"✓ ")+s,34,72+k*22));
+      ctx.font="700 13px system-ui";ctx.fillStyle=asleep?"#bbb":"#bff5d0";ctx.fillText(asleep?"APAGADO":"ENCENDIDO",34,Hh-36);
+      const x2=W*0.55+10;
+      box(x2,20,W-x2-20,Hh-40,"",on2,"#c0573f");
+      ctx.fillStyle="#fff";ctx.font="700 14px system-ui";ctx.textAlign="left";ctx.fillText("Dominio RTC",x2+14,44);
+      ctx.font="12.5px system-ui";["Temporizador RTC","Coprocesador ULP","Memoria RTC (8 KB)","RTC GPIO ← "+p.name].forEach((s,k)=>ctx.fillText("✓ "+s,x2+14,72+k*22));
+      ctx.font="700 13px system-ui";ctx.fillStyle="#ffd9cf";ctx.fillText("SIEMPRE ENCENDIDO",x2+14,Hh-36);
+      if(st.state==="woken"){arrow(x2,Hh/2+30,W*0.55-12,Hh/2+30,"#ffd166","despierta");}
+    };
+    c.button("Dormir (deep sleep)",()=>{st.state="asleep";draw();readout("El chip duerme. Solo el dominio RTC consume. Ahora cambia el nivel del pin.");},true);
+    c.button(`Cambiar el nivel de ${p.name}`,()=>{
+      if(st.state==="asleep"){st.state="woken";draw();readout(`${p.name} es RTC GPIO: el dominio RTC vio el cambio y <b>despertó</b> al chip. El programa arranca de nuevo desde <code>setup()</code>.`);}
+      else readout("El chip está despierto: el cambio de nivel solo lo leería el programa. Primero duérmelo.");
+    });
+    c.button("Cambiar el nivel de GPIO23 (no es RTC)",()=>{
+      if(st.state==="asleep") readout("<span class=warn>GPIO23 no está conectado al dominio RTC: nadie lo escucha durante el deep sleep y el chip sigue dormido.</span>");
+      else readout("El chip está despierto. Primero duérmelo.");
+    });
+    draw(); readout("Pulsa «Dormir» y luego cambia el nivel de un pin.");
+  }
+};
+
+/* ---- Cristal 32 kHz ---- */
+DEMOS.xtal={
+  title:(p,fn)=>`${p.name}: ${fn.name} (cristal de reloj de 32,768 kHz)`,
+  intro:"Entre GPIO32 y GPIO33 se puede soldar un cristal de cuarzo de 32,768 kHz. Junto con un amplificador interno forma un oscilador muy estable que alimenta el reloj del dominio RTC, para medir tiempo con precisión durante el deep sleep. Si pones el cristal, esos dos pines ya no sirven para otra cosa.",
+  q:"¿Por qué 32 768 Hz y no un número redondo como 32 000?",
+  a:"Porque 32 768 = 2<sup>15</sup>: un contador binario de 15 bits se desborda exactamente una vez por segundo. Dividir entre potencias de 2 es solo encadenar flip-flops.",
+  check:"<b>En tu placa:</b> mira si hay un cristal pequeño (cilindro o rectángulo metálico) cerca de GPIO32/33. En la mayoría de las DevKit V1 no lo hay (por verificar).",
+  mount(p,fn,c){
+    const f=32768, T=1e6/f;
+    const draw=()=>{
+      const pts=[]; for(let k=0;k<=600;k++){const t=k/600*3*T; pts.push([t,1.65+1.1*Math.sin(2*Math.PI*t/T)]);}
+      drawAnalog({xMax:3*T,yMin:0,yMax:3.3,xUnit:"µs",yUnit:"V (amplitud de ejemplo)",series:[{pts,color:FAM.xtal.c}]});
+    };
+    c.button("Contar un segundo",()=>{readout(`Periodo = 1/32 768 Hz = <b>${fmt(T,2)} µs</b>. Tras 32 768 ciclos, un contador de 15 bits pasa de 111 1111 1111 1111 a 000 0000 0000 0000: <b>exactamente 1 s</b>. La amplitud dibujada es de ejemplo.`);},true);
+    draw(); readout(`Periodo = ${fmt(T,2)} µs. Pulsa «Contar un segundo».`);
+  }
+};
+
+/* ---- Pines de arranque y EN ---- */
+DEMOS.strap={
+  title:(p,fn)=> fn.role==="0"? "Botón BOOT (GPIO0) y pines de arranque" : fn.role==="en"? "EN: reset y lectura de los pines de arranque" : `${p.name}: pin de arranque`,
+  intro:"Al soltar <b>EN</b> (reset), el ESP32 lee el nivel de cinco pines y con eso decide cómo arrancar; después quedan libres para tu programa. Cada uno tiene una resistencia interna que fija su valor por defecto: GPIO0 en 1, GPIO2 en 0, GPIO12 (MTDI) en 0, GPIO15 (MTDO) en 1 y GPIO5 en 1. El botón <b>BOOT</b> de la placa lleva GPIO0 a 0.",
+  q:"Mantienes BOOT pulsado (GPIO0 = 0) y pulsas y sueltas EN. ¿Qué hace el ESP32?",
+  a:"Entra en modo de descarga: espera un programa nuevo por el UART0 (GPIO1/3), siempre que GPIO2 esté en 0 o al aire. Es lo que hace el IDE al subir el programa, moviendo EN y GPIO0 con las líneas del chip USB-serie.",
+  check:"<b>En tu placa:</b> abre el monitor serie a 115200, mantén BOOT y pulsa EN: el mensaje de arranque dice que espera descarga (<i>waiting for download</i>, por verificar el texto exacto). Suelta todo y pulsa EN: arranca tu programa.",
+  mount(p,fn,c){
+    const st={g0:1,g2:0,g12:0,g15:1,g5:1,done:false};
+    if(fn.role==="0") st.g0=0;
+    const res=()=>{
+      let mode, ok=true;
+      if(st.g0===1) mode="Arranque normal desde la flash (SPI boot): corre tu programa.";
+      else if(st.g2===0) mode="Modo de descarga (UART): espera un programa por GPIO1/3.";
+      else {mode="Combinación no válida: GPIO0 = 0 con GPIO2 = 1."; ok=false;}
+      const flash = st.g12? "<span class=warn>GPIO12 = 1 → la flash se alimenta a 1,8 V. Un módulo con flash de 3,3 V (WROOM-32) no arranca o falla.</span>" : "GPIO12 = 0 → flash a 3,3 V (lo correcto en el WROOM-32).";
+      const log = st.g15? "GPIO15 = 1 → imprime los mensajes de arranque por TX0." : "GPIO15 = 0 → arranca en silencio (sin mensajes de arranque).";
+      return {mode,flash,log,ok};
+    };
+    const draw=(r)=>{
+      const tEN=2, ev=(v)=>[[0,v]];
+      drawDigital({tMax:6,unit:"tiempo (no a escala)",traces:[
+        {label:"EN",color:"#ff4d4d",ev:[[0,0],[tEN,1]]},
+        {label:"GPIO0 (BOOT)",color:FAM.strap.c,ev:ev(st.g0)},
+        {label:"GPIO2",color:FAM.strap.c,ev:ev(st.g2)},
+        {label:"GPIO12 (MTDI)",color:FAM.strap.c,ev:ev(st.g12)},
+        {label:"GPIO15 (MTDO)",color:FAM.strap.c,ev:ev(st.g15)},
+        {label:"GPIO5",color:FAM.strap.c,ev:ev(st.g5)},
+      ],vlines:[{t:tEN+0.3,text:"aquí se leen",color:css("accent")}]},r);
+      if(!st.done){readout("Elige los niveles y pulsa «Pulsar y soltar EN».");return;}
+      const R=res();
+      readout(`<b>${R.mode}</b><br>${R.flash}<br>${R.log}<br><span style="color:var(--mute)">GPIO5 (con GPIO15) solo fija la temporización del SDIO esclavo.</span>`);
+    };
+    const tog=(k,label)=>c.select(label,[[1,"1"],[0,"0"]],st[k],(v)=>{st[k]=+v;st.done=false;draw();});
+    c.select("GPIO0 (botón BOOT):",[[1,"1 (suelto)"],[0,"0 (pulsado)"]],st.g0,(v)=>{st.g0=+v;st.done=false;draw();});
+    tog("g2","GPIO2:"); tog("g12","GPIO12:"); tog("g15","GPIO15:"); tog("g5","GPIO5:");
+    c.button("Pulsar y soltar EN",()=>{st.done=true;play(draw,6,1400);},true);
+    draw();
+  }
+};
+
+/* ---- Alimentación ---- */
+DEMOS.power={
+  title:(p,fn)=>`${fn.name}: cómo llega la energía al ESP32`,
+  intro:"El chip funciona a 3,3 V. La placa recibe 5 V (del USB o del pin VIN) y un regulador los baja a 3,3 V. El pin 3V3 es la salida de ese regulador y va directo a la alimentación del ESP32. GND es la referencia común de todo.",
+  q:"¿Por qué no debes meter 5 V por el pin 3V3?",
+  a:"Porque 3V3 va directo al ESP32, sin regulador en medio, y su alimentación máxima es 3,6 V. Los 5 V van por USB o por VIN, que sí pasan por el regulador.",
+  check:"<b>En tu placa:</b> con la placa en el USB, mide VIN–GND y 3V3–GND con el multímetro. Anota los dos valores: VIN dice si hay diodo entre el USB y VIN (por verificar).",
+  mount(p,fn,c){
+    const draw=()=>{
+      prep();
+      const y=Hh/2, w=(W-60)/5, hl=fn.role;
+      const B=(i,t,key)=>box(20+i*(w+5),y-34,w-20,68,t,hl===key?"#5a2b2b":css("card"),hl===key?"#ff4d4d":css("line"));
+      B(0,"USB\n5 V","usb"); B(1,"diodo\n(por verificar)","d"); B(2,"VIN\n≈ 5 V","vin"); B(3,"regulador\n3,3 V","reg"); B(4,"3V3 → ESP32\n(máx. 3,6 V)","3v3");
+      for(let i=0;i<4;i++) arrow(20+i*(w+5)+w-20,y,20+(i+1)*(w+5),y,css("mute"));
+      ctx.strokeStyle=hl==="gnd"?"#ff4d4d":css("mute");ctx.lineWidth=hl==="gnd"?3:1.5;ctx.beginPath();ctx.moveTo(30,y+70);ctx.lineTo(W-30,y+70);ctx.stroke();
+      ctx.fillStyle=ctx.strokeStyle;ctx.font="600 12.5px system-ui";ctx.textAlign="center";ctx.fillText("GND: referencia común de todos los bloques",W/2,y+90);
+      ctx.fillStyle="#ff6b6b";ctx.fillText("✕ 5 V aquí daña el ESP32",20+4*(w+5)+(w-20)/2,y-48);
+    };
+    draw();
+    readout(fn.role==="vin"?"VIN: por aquí entran ≈ 5 V cuando no usas el USB (o salen, si el USB está conectado y hay diodo: por verificar).":fn.role==="3v3"?"3V3: salida del regulador. Úsala para alimentar sensores de 3,3 V; cuida la corriente total que pides.":"GND: si otro circuito (un driver con su propia fuente) habla con el ESP32, su GND se une aquí. Sin tierra común, el «1» del ESP32 no tiene referencia para el otro.");
+  }
+};
+
+/* ---- Solo texto ---- */
+DEMOS.sens={
+  title:(p,fn)=>`${p.name}: ${fn.name}`,
+  intro:"SENSOR_VP y SENSOR_VN eran las dos entradas del amplificador del sensor de efecto Hall interno del ESP32 (mide campo magnético). ESP-IDF v5 ya no lo soporta (por verificar). Hoy se usan como entradas analógicas o digitales normales (ADC1, solo entrada).",
+  q:"Si el pin ya no sirve para el Hall, ¿qué te conviene medir con él?",
+  a:"Un voltaje analógico con el ADC1 (funciona con Wi-Fi) o una entrada digital con resistencia externa. Mira la ficha ADC de este mismo pin.",
+  check:"Sin demostración de señal: es una conexión interna del chip.",
+  mount(p,fn,c){prep();ctx.fillStyle=css("mute");ctx.font="14px system-ui";ctx.textAlign="center";ctx.fillText("Sin demostración: conexión interna del chip. Mira la ficha ADC de este pin.",W/2,Hh/2);readout("");}
+};
+DEMOS.clk={
+  title:(p,fn)=>`${p.name}: ${fn.name} (salida de reloj)`,
+  intro:"CLK_OUT permite sacar por el pin una copia de un reloj interno del chip, para darle reloj a otro circuito o medirlo con el osciloscopio. En GPIO1 y GPIO3 choca con el UART0 (el monitor serie), así que casi nunca se usa en la DevKit.",
+  q:"¿Qué pierdes si sacas un reloj por GPIO1?",
+  a:"El TX del UART0: el monitor serie y los mensajes de arranque.",
+  check:"Sin demostración: la frecuencia exacta depende del reloj que elijas en los registros (por verificar en el manual técnico).",
+  mount(p,fn,c){prep();ctx.fillStyle=css("mute");ctx.font="14px system-ui";ctx.textAlign="center";ctx.fillText("Sin demostración: depende del reloj interno que se elija.",W/2,Hh/2);readout("");}
+};
+
+/* ============ Abrir una demostración ============ */
+function openDemo(p,fn){
+  cancelAnimationFrame(anim);
+  const d=DEMOS[fn.f]; const D=$("#demo"); D.innerHTML="";
+  D.appendChild(H("h3",{},`<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${FAM[fn.fam].c};margin-right:8px"></i>`+d.title(p,fn)));
+  D.appendChild(H("p",{class:"intro"},d.intro));
+  const pr=H("div",{class:"predict"},`<div class="q">Predice antes de tocar: ${d.q}</div><div class="a">${d.a}</div>`);
+  const b=H("button",{style:"margin-top:6px"},"Ver respuesta");
+  b.addEventListener("click",()=>{pr.classList.toggle("open");b.textContent=pr.classList.contains("open")?"Ocultar respuesta":"Ver respuesta";});
+  pr.appendChild(b); D.appendChild(pr);
+  D.appendChild(H("div",{class:"controls",id:"controls"}));
+  cv=H("canvas",{id:"scope"}); D.appendChild(cv); ctx=cv.getContext("2d");
+  D.appendChild(H("p",{class:"readout",id:"readout"}));
+  D.appendChild(H("p",{class:"check"},d.check));
+  current={p,fn};
+  d.mount(p,fn,ctl());
+}
+let rz; window.addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{if(current) openDemo(current.p,current.fn);},200);});
+
+/* ============ Tema ============ */
+$("#theme").addEventListener("click",()=>{
+  const r=document.documentElement; r.classList.toggle("light");
+  $("#theme").textContent=r.classList.contains("light")?"Tema oscuro":"Tema claro";
+  drawBoard(); if(current) openDemo(current.p,current.fn);
+});
+if(location.hash==="#claro"){document.documentElement.classList.add("light");$("#theme").textContent="Tema oscuro";}
+
+buildLegend(); drawBoard();
+const start = decodeURIComponent((location.hash.match(/pin=([^&]+)/)||[])[1]||"1");
+const fromHash=/pin=/.test(location.hash);
+selectPin(byId[start]?start:"1", fromHash?undefined:"TXD 0");
+</script>
+</body>
+</html>

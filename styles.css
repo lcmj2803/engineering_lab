@@ -100,3 +100,9 @@ h3 { margin: 8px 0; font-size: 1.3rem; }
   .footer { margin: 0 16px; padding: 22px 0; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Estación Materiales: imagen propia con dos zonas; las etiquetas siempre visibles para que se sepa qué se puede pulsar. */
+.scene-materiales { aspect-ratio: 1344/756; max-width: 820px; margin: 14px auto 0; }
+.scene-materiales .hotspot-label { opacity: 1; transform: translateX(-50%); bottom: auto; top: calc(100% + 4px); }
+.scene-materiales .hotspot:hover .hotspot-label, .scene-materiales .hotspot:focus-visible .hotspot-label { transform: translateX(-50%); }
+@media (max-width: 800px) { .scene-materiales .hotspot-label { display: inline-block; font-size: .6rem; padding: 3px 8px; top: calc(100% + 2px); } }
