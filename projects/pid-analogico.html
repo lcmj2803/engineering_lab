@@ -1,7 +1,441 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#111b39"><title>PID analógico | Engineering Lab</title><link rel="stylesheet" href="../styles.css"></head><body>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111b39">
+<meta name="description" content="Controlador PID analógico con amplificadores operacionales: de las leyes de Kirchhoff a una PCB. Etapa P deducida y verificada en LTspice.">
+<title>PID analógico | Engineering Lab</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+/* Estilos propios de esta página. La base (colores, cabecera, tarjetas) viene de ../styles.css. */
+.pid-section { margin-top: 56px; }
+.pid-section > .eyebrow { display: block; margin-bottom: 4px; }
+.pid-section > h2 { margin-bottom: 10px; }
+.pid-section > p.sub { color: var(--muted); max-width: 70ch; line-height: 1.65; margin: 0 0 20px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hl-green { color: var(--green); }
+
+/* Arte del héroe: el diagrama del inversor en lugar del emoji. */
+.project-art.pid-art { padding: 18px; }
+.project-art.pid-art svg { position: relative; z-index: 2; width: 100%; max-width: 420px; height: auto; }
+
+/* Panel interactivo */
+.lab { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 18px; }
+.panel { background: #152541d9; border: 1px solid #30496f; border-radius: 17px; padding: 20px; }
+.panel h3 { margin: 0 0 12px; font-size: 1.05rem; letter-spacing: -.01em; }
+.scope { width: 100%; height: auto; display: block; background: #0c1730; border: 1px solid #2a4068; border-radius: 12px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: .85rem; color: var(--muted); }
+.legend i { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+.ctrl { margin-bottom: 16px; }
+.ctrl label { display: flex; justify-content: space-between; font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
+.ctrl label b { color: var(--ink); font-family: ui-monospace, monospace; font-weight: 700; }
+.ctrl input[type=range] { width: 100%; accent-color: var(--cyan); }
+.presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 18px; }
+.presets button { font: inherit; font-size: .85rem; color: var(--ink); background: #233557; border: 1px solid #486286; border-radius: 999px; padding: 7px 13px; cursor: pointer; }
+.presets button:hover, .presets button:focus-visible { border-color: var(--cyan); outline: none; }
+.presets button[aria-pressed="true"] { background: var(--cyan); color: #11213c; border-color: var(--cyan); font-weight: 750; }
+.readout { display: grid; grid-template-columns: 1fr auto; gap: 7px 14px; font-size: .9rem; align-items: baseline; margin: 0; }
+.readout dt { color: var(--muted); }
+.readout dd { margin: 0; font-family: ui-monospace, monospace; font-weight: 700; text-align: right; }
+.note { margin: 14px 0 0; padding: 11px 13px; border-radius: 11px; font-size: .85rem; line-height: 1.55; }
+.note.ok { background: #13392f; border: 1px solid #2f7d62; color: #c4f5df; }
+.note.warn { background: #3b2d12; border: 1px solid #8a6a28; color: #ffe4a8; }
+
+/* Fórmulas */
+.eq { font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.15rem; color: var(--ink); padding: 14px 16px; background: #0f1d3a; border: 1px solid #2a4068; border-radius: 12px; margin: 16px 0 12px; overflow-x: auto; white-space: nowrap; }
+.frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; margin: 0 3px; }
+.frac > span:first-child { border-bottom: 1px solid currentColor; padding: 0 4px 2px; }
+.frac > span:last-child { padding: 2px 4px 0; }
+.steps-derive { counter-reset: d; list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.steps-derive li { counter-increment: d; position: relative; padding: 12px 14px 12px 48px; background: #152541d9; border: 1px solid #30496f; border-radius: 13px; color: var(--muted); line-height: 1.6; font-size: .95rem; }
+.steps-derive li::before { content: counter(d); position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; border-radius: 50%; background: #233557; border: 1px solid var(--cyan); color: var(--cyan); font: 800 .78rem ui-monospace, monospace; display: grid; place-items: center; }
+.steps-derive b { color: var(--ink); }
+
+/* Tabla de resultados */
+.table-wrap { overflow-x: auto; border: 1px solid #30496f; border-radius: 14px; }
+table.res { width: 100%; border-collapse: collapse; font-size: .92rem; min-width: 560px; }
+table.res th, table.res td { padding: 11px 14px; text-align: right; border-bottom: 1px solid #263d63; }
+table.res th:first-child, table.res td:first-child { text-align: left; }
+table.res thead th { background: #192c50; color: var(--muted); font-weight: 650; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; }
+table.res tbody tr:last-child td { border-bottom: 0; }
+table.res td.num { font-family: ui-monospace, monospace; }
+.caption { color: var(--muted); font-size: .86rem; margin-top: 10px; line-height: 1.6; }
+
+/* Arquitectura */
+.arch { width: 100%; height: auto; display: block; }
+.arch-legend { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 12px; font-size: .84rem; color: var(--muted); }
+.arch-legend span::before { content: ''; display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; }
+.arch-legend .l-done::before { background: #1c4a3c; border: 1.5px solid var(--green); }
+.arch-legend .l-todo::before { background: #182a4c; border: 1.5px dashed #6684a5; }
+
+/* Ruta de 13 pasos */
+.route { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.route li { padding: 13px 14px; border-radius: 13px; background: #142344; border: 1px dashed #3f5b85; color: var(--muted); font-size: .88rem; line-height: 1.5; }
+.route li .n { font: 800 .72rem ui-monospace, monospace; letter-spacing: .1em; color: #8fa6c8; display: block; margin-bottom: 3px; }
+.route li .tool { display: block; margin-top: 6px; font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: #8fa6c8; }
+.route li.now { border: 1.5px solid var(--amber); background: #2a2a3a; color: #f2e6c8; }
+.route li.now .n, .route li.now .tool { color: var(--amber); }
+
+/* Lección: orden de pines */
+.lesson { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.lesson .caption { margin-top: 0; }
+.code { font: .86rem/1.6 ui-monospace, monospace; background: #0c1730; border: 1px solid #2a4068; border-radius: 12px; padding: 14px 16px; color: #d6e6ff; overflow-x: auto; white-space: pre; margin: 12px 0 0; }
+.code .c { color: #7f95b8; } .code .bad { color: #ff9d8a; } .code .good { color: var(--green); }
+
+.tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.tools span { padding: 7px 12px; border-radius: 999px; background: #192c50; border: 1px solid #344d78; font-size: .82rem; color: #d9e9f7; }
+
+@media (max-width: 860px) {
+  .lab, .lesson { grid-template-columns: 1fr; }
+  .eq { white-space: normal; line-height: 2.6; font-size: 1.05rem; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#contenido">Saltar al contenido</a>
 <header class="site-header"><a class="brand" href="../index.html"><span class="brand-mark">LM</span><span>Engineering <strong>Lab</strong></span></a><nav><a href="../index.html#laboratorio">Laboratorio</a><a href="../index.html#proyectos">Proyectos</a></nav></header>
-<main class="project-main"><div class="breadcrumbs"><a href="../index.html">Laboratorio</a> / Control / PID analógico</div>
-<section class="project-hero"><div><div class="eyebrow">ESTACIÓN 03 · CONTROL</div><h1>Controlador PID analógico</h1><p class="lead">Diseño de un controlador proporcional-integral-derivativo a partir de circuitos con amplificadores operacionales, impedancias y análisis en Laplace.</p><span class="status">Estado: diseño y validación por etapas</span></div><div class="project-art pid-art"><span class="art-tag">ANALOG / CONTROL</span><span class="big-emoji" aria-hidden="true">🎛️</span></div></section>
-<section class="project-content" aria-label="Detalles del proyecto"><div class="info-card"><h2>Objetivo</h2><p>Relacionar el comportamiento de las acciones P, I y D con circuitos analógicos, para después combinarlas y analizar la respuesta del sistema.</p></div><div class="info-card"><h2>Arquitectura conceptual</h2><ul><li>Bloque proporcional (P).</li><li>Bloque integrador (I).</li><li>Bloque derivador (D).</li><li>Etapa de suma de señales.</li></ul></div><div class="info-card"><h2>Qué puedo mostrar</h2><ul><li>Derivación de funciones de transferencia.</li><li>Simulaciones en LTspice.</li><li>Resultados de respuesta temporal.</li></ul></div><div class="info-card"><h2>Próximos pasos</h2><p>Contrastar ecuaciones con simulaciones, revisar los límites físicos del circuito y diseñar o validar una versión en hardware.</p></div><div class="info-card full"><h2>Galería y repositorio</h2><div class="placeholder">📷 Incluye tus esquemas, respuestas de simulación y fotografías solo cuando las pruebas correspondientes se hayan realizado.</div></div></section>
-<a class="back-button" href="../index.html">← Volver al laboratorio</a></main><footer class="footer"><span>Engineering Lab · Control analógico</span><a href="../index.html#proyectos">Todos los proyectos ↑</a></footer></body></html>
+
+<main class="project-main" id="contenido">
+  <div class="breadcrumbs"><a href="../index.html">Laboratorio</a> / Control / PID analógico</div>
+
+  <!-- 1. Héroe -->
+  <section class="project-hero">
+    <div>
+      <div class="eyebrow">ESTACIÓN 03 · CONTROL + ELECTRÓNICA</div>
+      <h1>Controlador PID analógico con opamps</h1>
+      <p class="lead">Un PID construido con amplificadores operacionales, resistencias y capacitores, sin microcontrolador. La meta es poder explicar cada etapa desde las leyes de Kirchhoff hasta su respuesta dentro de un lazo cerrado real, y terminar en una PCB con potenciómetros para K<sub>p</sub>, K<sub>i</sub> y K<sub>d</sub>.</p>
+      <span class="status"><span class="status-dot"></span>Paso 1 de 13 · etapa P deducida y simulada en LTspice</span>
+    </div>
+    <div class="project-art pid-art">
+      <span class="art-tag">ETAPA P · INVERSOR</span>
+      <svg viewBox="0 0 420 260" role="img" aria-label="Esquema del amplificador inversor: la entrada pasa por R_in hasta la entrada inversora; R_f va de esa entrada a la salida; la entrada no inversora va a tierra.">
+        <g fill="none" stroke="#bfefff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="28" cy="150" r="5" fill="#49e1f6" stroke="none"/>
+          <path d="M33 150 H78"/>
+          <path d="M78 150 l6 -10 l10 20 l10 -20 l10 20 l10 -20 l10 20 l6 -10"/>
+          <path d="M140 150 H222"/>
+          <circle cx="180" cy="150" r="4" fill="#bfefff" stroke="none"/>
+          <path d="M180 150 V80 H230"/>
+          <path d="M230 80 l6 -10 l10 20 l10 -20 l10 20 l10 -20 l10 20 l6 -10"/>
+          <path d="M292 80 H346 V170"/>
+          <path d="M222 120 V220 L312 170 Z" fill="#1d2f57"/>
+          <path d="M312 170 H372"/>
+          <circle cx="346" cy="170" r="4" fill="#bfefff" stroke="none"/>
+          <circle cx="377" cy="170" r="5" fill="#ffd06f" stroke="none"/>
+          <path d="M222 192 H196 V222"/>
+          <path d="M184 222 H208 M189 229 H203 M194 236 H198"/>
+        </g>
+        <g font-family="ui-monospace, monospace" font-size="15" font-weight="700">
+          <text x="232" y="157" fill="#ffd06f">−</text>
+          <text x="231" y="199" fill="#77edb9">+</text>
+          <text x="92" y="132" fill="#afc2df">R<tspan baseline-shift="sub" font-size="11">in</tspan></text>
+          <text x="250" y="60" fill="#afc2df">R<tspan baseline-shift="sub" font-size="11">f</tspan></text>
+          <text x="12" y="178" fill="#49e1f6">V<tspan baseline-shift="sub" font-size="11">in</tspan></text>
+          <text x="356" y="200" fill="#ffd06f">V<tspan baseline-shift="sub" font-size="11">o</tspan></text>
+          <text x="112" y="176" fill="#8fa6c8" font-size="11" font-weight="500">tierra virtual</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- 2. Laboratorio interactivo -->
+  <section class="pid-section" aria-labelledby="lab-titulo">
+    <span class="eyebrow">Pruébalo</span>
+    <h2 id="lab-titulo">La etapa P en vivo</h2>
+    <p class="sub">Mueve R<sub>in</sub> y R<sub>f</sub> y mira cómo cambia la salida con una senoide de entrada de 0,1 V a 1 kHz. La ganancia ideal es −R<sub>f</sub>/R<sub>in</sub>. El opamp de la simulación tiene ganancia finita (A = 100 000), así que la salida queda un poco por debajo. Los dos botones cargan los pares que simulé en LTspice.</p>
+
+    <div class="lab">
+      <div class="panel">
+        <h3>Osciloscopio (2 periodos)</h3>
+        <svg class="scope" id="scope" viewBox="0 0 640 300" role="img" aria-label="Entrada y salida del inversor en el tiempo"></svg>
+        <div class="legend">
+          <span><i style="background:var(--cyan)"></i>V<sub>in</sub> (entrada)</span>
+          <span><i style="background:var(--amber)"></i>V<sub>o</sub> (salida)</span>
+          <span id="scale-label" class="mono"></span>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Controles</h3>
+        <div class="presets" role="group" aria-label="Pares simulados en LTspice">
+          <button type="button" data-rin="10000" data-rf="10000">Par A · 10k / 10k</button>
+          <button type="button" data-rin="10000" data-rf="100000">Par B · 10k / 100k</button>
+        </div>
+        <div class="ctrl">
+          <label for="rin"><span>R<sub>in</sub></span> <b id="rin-v"></b></label>
+          <input type="range" id="rin" min="0" max="2" step="0.01" value="1">
+        </div>
+        <div class="ctrl">
+          <label for="rf"><span>R<sub>f</sub></span> <b id="rf-v"></b></label>
+          <input type="range" id="rf" min="0" max="3" step="0.01" value="2">
+        </div>
+        <dl class="readout" aria-live="polite">
+          <dt>Ganancia ideal −R<sub>f</sub>/R<sub>in</sub></dt><dd id="g-ideal"></dd>
+          <dt>Ganancia con A = 100 000</dt><dd id="g-real"></dd>
+          <dt>Diferencia con la ideal</dt><dd id="g-err"></dd>
+          <dt>Pico de V<sub>o</sub></dt><dd id="vo-pk"></dd>
+          <dt>Ancho de banda (−3 dB)</dt><dd id="bw"></dd>
+        </dl>
+        <p class="note ok" id="lt-note" hidden></p>
+        <p class="note warn" id="sat-note" hidden>Con esta ganancia la salida pasa de ±12 V. Un opamp real alimentado a ±12 V se saturaría y recortaría la senoide. El modelo de la simulación no tiene rieles de alimentación, así que no lo muestra.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Deducción -->
+  <section class="pid-section" aria-labelledby="der-titulo">
+    <span class="eyebrow">Desde primeros principios</span>
+    <h2 id="der-titulo">Por qué la ganancia es −R<sub>f</sub>/R<sub>in</sub></h2>
+    <p class="sub">La deducción usa solo la ley de corrientes de Kirchhoff y las dos reglas de oro del opamp con realimentación negativa.</p>
+    <ol class="steps-derive">
+      <li><b>Cortocircuito virtual.</b> La entrada + está a tierra. La realimentación negativa obliga a la entrada − a seguirla, así que V<sub>−</sub> ≈ 0. Ese nodo es una <b>tierra virtual</b>: está a 0 V sin estar conectado a tierra.</li>
+      <li><b>Corriente de entrada.</b> Entre V<sub>in</sub> y 0 V está R<sub>in</sub>, así que i = V<sub>in</sub>/R<sub>in</sub>.</li>
+      <li><b>No entra corriente al opamp.</b> Por KCL en el nodo −, toda esa corriente sigue por R<sub>f</sub> hacia la salida.</li>
+      <li><b>Despeje.</b> 0 − V<sub>o</sub> = i·R<sub>f</sub>, y de ahí V<sub>o</sub> = −(R<sub>f</sub>/R<sub>in</sub>)·V<sub>in</sub>.</li>
+    </ol>
+    <div class="eq">H<sub>P</sub>(s) = <span class="frac"><span>V<sub>o</sub>(s)</span><span>V<sub>in</sub>(s)</span></span> = −<span class="frac"><span>R<sub>f</sub></span><span>R<sub>in</sub></span></span>
+      &nbsp;&nbsp;&nbsp;→&nbsp;&nbsp;&nbsp; con A finita: &nbsp;G = −<span class="frac"><span>R<sub>f</sub></span><span>R<sub>in</sub></span></span>·<span class="frac"><span>Aβ</span><span>1 + Aβ</span></span>, &nbsp; β = <span class="frac"><span>R<sub>in</sub></span><span>R<sub>in</sub> + R<sub>f</sub></span></span></div>
+    <p class="sub">No aparece <i>s</i> porque solo hay resistencias, que no guardan energía: la salida es una copia escalada e invertida de la entrada en cada instante. Las etapas I y D llevan un capacitor, y con él aparece <i>s</i>.</p>
+  </section>
+
+  <!-- 4. Resultados -->
+  <section class="pid-section" aria-labelledby="res-titulo">
+    <span class="eyebrow">Validación</span>
+    <h2 id="res-titulo">Lo que midió LTspice</h2>
+    <p class="sub">El criterio del paso 1: con dos pares R<sub>f</sub>/R<sub>in</sub> distintos, la ganancia simulada debe diferir menos de 1 % de la calculada, <b>signo incluido</b>. Opamp de un polo (<span class="mono">opamp.sub</span>, A = 100k, GBW = 10 MHz).</p>
+    <div class="table-wrap">
+      <table class="res">
+        <thead><tr><th>Par</th><th>R<sub>in</sub> / R<sub>f</sub></th><th>G calculada</th><th>G en LTspice</th><th>Error</th><th>f<sub>−3 dB</sub></th></tr></thead>
+        <tbody>
+          <tr><td>A</td><td class="num">10 kΩ / 10 kΩ</td><td class="num">−1</td><td class="num hl-green">−0,99998</td><td class="num">0,0020 %</td><td class="num">5,000 MHz</td></tr>
+          <tr><td>B</td><td class="num">10 kΩ / 100 kΩ</td><td class="num">−10</td><td class="num hl-green">−9,99889</td><td class="num">0,0111 %</td><td class="num">909,2 kHz</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="caption">LTspice 26.2.1 en modo batch, con <span class="mono">.step</span> y <span class="mono">.meas</span>, el 2026-12-09. El análisis transitorio se repitió el 2026-12-13 con el mismo resultado. Los dos errores quedan muy por debajo del 1 %. El par B se aleja más porque su β = 1/11 es menor que el β = 1/2 del par A: tiene menos ganancia de lazo Aβ para corregir el error.</p>
+  </section>
+
+  <!-- 5. Lección -->
+  <section class="pid-section" aria-labelledby="lec-titulo">
+    <span class="eyebrow">Lo que enseñó la simulación</span>
+    <h2 id="lec-titulo">Un pin al revés y la salida da <span class="mono">nan</span></h2>
+    <p class="sub">La primera versión de la netlist tenía las entradas del opamp invertidas. Con eso R<sub>f</sub> quedó conectada a la entrada +, lo que es realimentación <b>positiva</b>, y LTspice devolvió <span class="mono">nan</span>.</p>
+    <div class="lesson">
+      <div class="panel">
+        <h3>Qué pasó</h3>
+        <p class="caption">En <span class="mono">opamp.sub</span> los nodos van en el orden <b>entrada −, entrada +, salida</b>: la fuente <span class="mono">G1 0 3 2 1 {Aol}</span> hace V<sub>o</sub> = A·(V<sub>2</sub> − V<sub>1</sub>). Es el orden contrario al que uno escribe por costumbre.</p>
+<pre class="code"><span class="c">* Mal: la realimentación entra por +</span>
+<span class="bad">XU1 0 inv out opamp</span>   <span class="c">→ V(out) = nan</span>
+<span class="c">* Bien: inv es la entrada −</span>
+<span class="good">XU1 inv 0 out opamp</span>   <span class="c">→ G = −9,99889</span></pre>
+      </div>
+      <div class="panel">
+        <h3>Por qué diverge</h3>
+        <p class="caption">Con realimentación negativa, una perturbación en la salida vuelve con el signo opuesto y se cancela, como una canica en el fondo de un tazón. Con realimentación positiva vuelve con el mismo signo y se refuerza, como la canica sobre el tazón boca abajo. Con Aβ ≈ 50 000, la perturbación crece como e<sup>t/32 ns</sup> y el número desborda en unos 23 µs (cálculo a mano). Un opamp real no llegaría a infinito: se pegaría a uno de sus rieles de alimentación.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Arquitectura -->
+  <section class="pid-section" aria-labelledby="arq-titulo">
+    <span class="eyebrow">Hacia dónde va</span>
+    <h2 id="arq-titulo">Arquitectura del controlador</h2>
+    <p class="sub">El restador calcula el error entre la referencia y el sensor. Tres etapas en paralelo lo procesan (P, I y D) y el sumador las combina en la señal de control. Cada etapa inversora cambia el signo, así que el sumador también debe dejar negativa la realimentación del lazo completo.</p>
+    <div class="panel">
+      <svg class="arch" viewBox="0 0 900 300" role="img" aria-label="Diagrama de bloques: la referencia y el sensor entran al restador; el error pasa por P, I y D en paralelo; el sumador produce el control para la planta, y el sensor de la planta realimenta al restador.">
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#afc2df"/></marker></defs>
+        <g fill="none" stroke="#afc2df" stroke-width="1.8" marker-end="url(#ar)">
+          <path d="M70 110 H128"/>
+          <path d="M248 125 H290 V60 H328"/>
+          <path d="M290 130 H328"/>
+          <path d="M290 130 V200 H328"/>
+          <path d="M448 60 H490 V112 H528"/>
+          <path d="M448 130 H528"/>
+          <path d="M448 200 H490 V148 H528"/>
+          <path d="M628 130 H678"/>
+          <path d="M778 130 H850"/>
+          <path d="M814 130 V262 H188 V160"/>
+        </g>
+        <g font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" text-anchor="middle">
+          <rect x="128" y="90" width="120" height="70" rx="12" fill="#182a4c" stroke="#6684a5" stroke-dasharray="5 4"/>
+          <text x="188" y="120" fill="#f7fbff">Restador</text><text x="188" y="140" fill="#8fa6c8" font-size="11" font-weight="500">error = ref − sensor</text>
+          <rect x="328" y="35" width="120" height="50" rx="12" fill="#1c4a3c" stroke="#77edb9" stroke-width="1.8"/>
+          <text x="388" y="58" fill="#f7fbff">P · K<tspan baseline-shift="sub" font-size="11">p</tspan></text><text x="388" y="75" fill="#77edb9" font-size="11" font-weight="600">simulada</text>
+          <rect x="328" y="105" width="120" height="50" rx="12" fill="#182a4c" stroke="#6684a5" stroke-dasharray="5 4"/>
+          <text x="388" y="128" fill="#f7fbff">I · K<tspan baseline-shift="sub" font-size="11">i</tspan></text><text x="388" y="145" fill="#8fa6c8" font-size="11" font-weight="500">integrador</text>
+          <rect x="328" y="175" width="120" height="50" rx="12" fill="#182a4c" stroke="#6684a5" stroke-dasharray="5 4"/>
+          <text x="388" y="198" fill="#f7fbff">D · K<tspan baseline-shift="sub" font-size="11">d</tspan></text><text x="388" y="215" fill="#8fa6c8" font-size="11" font-weight="500">derivador</text>
+          <rect x="528" y="100" width="100" height="60" rx="12" fill="#182a4c" stroke="#6684a5" stroke-dasharray="5 4"/>
+          <text x="578" y="135" fill="#f7fbff">Sumador</text>
+          <rect x="678" y="100" width="100" height="60" rx="12" fill="#182a4c" stroke="#6684a5" stroke-dasharray="5 4"/>
+          <text x="728" y="135" fill="#f7fbff">Planta</text>
+          <text x="44" y="104" fill="#49e1f6" font-size="13">Ref.</text>
+          <text x="850" y="118" fill="#ffd06f" font-size="13" text-anchor="end">Salida</text>
+          <text x="500" y="282" fill="#8fa6c8" font-size="12" font-weight="500">realimentación (sensor)</text>
+        </g>
+      </svg>
+      <div class="arch-legend"><span class="l-done">Deducida y simulada</span><span class="l-todo">Pendiente</span></div>
+    </div>
+  </section>
+
+  <!-- 7. Ruta -->
+  <section class="pid-section" aria-labelledby="ruta-titulo">
+    <span class="eyebrow">Plan</span>
+    <h2 id="ruta-titulo">La ruta en 13 pasos</h2>
+    <p class="sub">De la teoría a la PCB. Cada paso termina en algo que se puede comprobar: una ecuación que coincide con la simulación, o una simulación que coincide con la medición.</p>
+    <ol class="route">
+      <li class="now"><span class="n">01 · EN CURSO</span>Estudiar las configuraciones P, I y D<span class="tool">Teoría de circuitos</span></li>
+      <li class="now"><span class="n">02 · EN CURSO</span>Deducir sus funciones de transferencia con Laplace (P hecha)<span class="tool">Análisis</span></li>
+      <li class="now"><span class="n">03 · EN CURSO</span>Simular cada configuración por separado (P hecha)<span class="tool">LTspice</span></li>
+      <li><span class="n">04</span>Respuestas al escalón, la rampa y la senoide<span class="tool">LTspice</span></li>
+      <li><span class="n">05</span>Construir el sumador (y el restador del error)<span class="tool">LTspice</span></li>
+      <li><span class="n">06</span>Integrar las tres etapas en un PID completo<span class="tool">LTspice</span></li>
+      <li><span class="n">07</span>Diagramas de Bode y estabilidad<span class="tool">LTspice</span></li>
+      <li><span class="n">08</span>Agregar una planta simulada y cerrar el lazo<span class="tool">LTspice</span></li>
+      <li><span class="n">09</span>Experimentar con K<sub>p</sub>, K<sub>i</sub> y K<sub>d</sub><span class="tool">LTspice</span></li>
+      <li><span class="n">10</span>Esquemático definitivo<span class="tool">Altium Designer</span></li>
+      <li><span class="n">11</span>PCB: alimentación, tierras y desacoplamiento<span class="tool">Altium Designer</span></li>
+      <li><span class="n">12</span>Fabricar, ensamblar y probar la PCB<span class="tool">Laboratorio</span></li>
+      <li><span class="n">13</span>Comparar teoría, simulación y medición<span class="tool">Python / MATLAB</span></li>
+    </ol>
+  </section>
+
+  <!-- 8. Herramientas, próximo paso y galería -->
+  <section class="project-content pid-section" aria-label="Herramientas y galería">
+    <div class="info-card">
+      <h2>Herramientas</h2>
+      <div class="tools"><span>LTspice 26.2.1</span><span>Wine 11 en Ubuntu 22.04</span><span>ngspice</span><span>Altium Designer (pasos 10–11)</span><span>Python / MATLAB (paso 13)</span></div>
+      <p>LTspice corre en Linux con Wine. Así cada netlist se puede correr en modo batch y comparar sus <span class="mono">.meas</span> con lo calculado antes de dar un paso por terminado.</p>
+    </div>
+    <div class="info-card">
+      <h2>Próximo paso</h2>
+      <p>Terminar el esquemático de la etapa P dibujado en LTspice. Después vienen el integrador y el derivador, donde aparece el capacitor y, con él, la variable <i>s</i>. Ahí está la primera pregunta abierta: por qué el derivador ideal amplifica el ruido de alta frecuencia.</p>
+    </div>
+    <div class="info-card full">
+      <h2>Galería</h2>
+      <div class="placeholder">📷 Las capturas del osciloscopio y las fotos de la PCB se agregan cuando se hagan esas pruebas (pasos 12 y 13). Por ahora, la evidencia es la simulación de arriba.</div>
+    </div>
+  </section>
+
+  <a class="back-button" href="../index.html">← Volver al laboratorio</a>
+</main>
+<footer class="footer"><span>Engineering Lab · Control analógico</span><a href="../index.html#proyectos">Todos los proyectos ↑</a></footer>
+
+<script>
+(() => {
+  const A = 1e5, GBW = 10e6, VIN = 0.1, RAIL = 12;
+  // Valores medidos en LTspice (2026-12-09) para los dos pares.
+  const MEASURED = {
+    '10000|10000':  { g: '−0,99998', f: '5,000 MHz' },
+    '10000|100000': { g: '−9,99889', f: '909,2 kHz' }
+  };
+  const $ = id => document.getElementById(id);
+  const rin = $('rin'), rf = $('rf'), scope = $('scope');
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // Deslizadores logarítmicos: Rin de 1 kΩ a 100 kΩ, Rf de 1 kΩ a 1 MΩ.
+  const toOhm = v => Math.round(1000 * Math.pow(10, +v));
+  const toSlider = ohm => Math.log10(ohm / 1000);
+  const fmt = (x, d) => x.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−');
+  // Hasta 3 cifras significativas, sin ceros de relleno: 10 kΩ, 4,7 kΩ, 215 kΩ.
+  const short = x => parseFloat(x.toPrecision(3)).toLocaleString('es-ES', { maximumFractionDigits: 2 });
+  const fmtOhm = r => r >= 1e6 ? short(r / 1e6) + ' MΩ' : short(r / 1e3) + ' kΩ';
+  const fmtHz = f => f >= 1e6 ? fmt(f / 1e6, 3) + ' MHz' : fmt(f / 1e3, 1) + ' kHz';
+
+  function el(name, attrs, text) {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // Escala vertical redonda para que la senoide de salida siempre quepa.
+  function niceScale(v) {
+    const steps = [0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200];
+    return steps.find(s => s >= v * 1.1) || steps[steps.length - 1];
+  }
+
+  function draw(gReal) {
+    const W = 640, H = 300, padL = 50, padR = 12, padT = 14, padB = 26;
+    const pw = W - padL - padR, ph = H - padT - padB, midY = padT + ph / 2;
+    const full = niceScale(Math.max(Math.abs(gReal) * VIN, VIN));
+    const y = v => midY - (v / full) * (ph / 2);
+    const d = full < 1 ? 1 : 0;
+    const mono = { fill: '#8fa6c8', 'font-size': 11, 'font-family': 'ui-monospace, monospace' };
+    scope.replaceChildren();
+
+    // Retícula: 8 divisiones horizontales (2 periodos) y 4 verticales.
+    for (let i = 0; i <= 8; i++) {
+      const x = padL + (pw * i) / 8;
+      scope.append(el('line', { x1: x, y1: padT, x2: x, y2: padT + ph, stroke: '#21375e' }));
+    }
+    for (let j = 0; j <= 4; j++) {
+      const yy = padT + (ph * j) / 4;
+      scope.append(el('line', { x1: padL, y1: yy, x2: padL + pw, y2: yy, stroke: j === 2 ? '#3a5788' : '#21375e' }));
+      scope.append(el('text', { x: padL - 6, y: yy + 4, 'text-anchor': 'end', ...mono }, fmt(full * (1 - j / 2), d) + ' V'));
+    }
+    ['0 ms', '1 ms', '2 ms'].forEach((t, i) => {
+      scope.append(el('text', { x: padL + (pw * i) / 2, y: H - 8, 'text-anchor': ['start', 'middle', 'end'][i], ...mono }, t));
+    });
+    // Rieles de ±12 V de un opamp real, si caben en la escala.
+    if (full > RAIL) {
+      for (const r of [RAIL, -RAIL]) {
+        scope.append(el('line', { x1: padL, y1: y(r), x2: padL + pw, y2: y(r), stroke: '#ff9d8a', 'stroke-dasharray': '4 4' }));
+      }
+      scope.append(el('text', { x: padL + pw - 4, y: y(RAIL) - 5, 'text-anchor': 'end', fill: '#ff9d8a', 'font-size': 11 }, 'riel +12 V de un opamp real'));
+    }
+    // Trazas: 2 periodos de una senoide de 1 kHz.
+    const trace = amp => {
+      let p = '';
+      for (let k = 0; k <= 400; k++) {
+        const periods = (2 * k) / 400;
+        p += (k ? 'L' : 'M') + (padL + (pw * k) / 400).toFixed(1) + ' ' + y(amp * Math.sin(2 * Math.PI * periods)).toFixed(1);
+      }
+      return p;
+    };
+    scope.append(el('path', { d: trace(VIN), fill: 'none', stroke: '#49e1f6', 'stroke-width': 2.2 }));
+    scope.append(el('path', { d: trace(gReal * VIN), fill: 'none', stroke: '#ffd06f', 'stroke-width': 2.6 }));
+    $('scale-label').textContent = 'escala ±' + fmt(full, d) + ' V';
+  }
+
+  function update() {
+    const Rin = toOhm(rin.value), Rf = toOhm(rf.value);
+    const gIdeal = -Rf / Rin;
+    const beta = Rin / (Rin + Rf);
+    const gReal = gIdeal * (A * beta) / (1 + A * beta);
+    const err = 100 * Math.abs(gReal - gIdeal) / Math.abs(gIdeal);
+
+    $('rin-v').textContent = fmtOhm(Rin);
+    $('rf-v').textContent = fmtOhm(Rf);
+    $('g-ideal').textContent = fmt(gIdeal, Math.abs(gIdeal) < 10 ? 3 : 1);
+    $('g-real').textContent = fmt(gReal, 5);
+    $('g-err').textContent = fmt(err, 4) + ' %';
+    $('vo-pk').textContent = fmt(Math.abs(gReal) * VIN, 3) + ' V';
+    $('bw').textContent = fmtHz(GBW * beta);
+
+    const m = MEASURED[Rin + '|' + Rf];
+    const note = $('lt-note');
+    note.hidden = !m;
+    if (m) note.textContent = 'LTspice midió G = ' + m.g + ' y f−3 dB = ' + m.f + ' para este par. Coincide con el cálculo de arriba en los cuatro primeros decimales.';
+    $('sat-note').hidden = Math.abs(gReal) * VIN <= RAIL;
+
+    document.querySelectorAll('.presets button').forEach(b => {
+      b.setAttribute('aria-pressed', String(+b.dataset.rin === Rin && +b.dataset.rf === Rf));
+    });
+    draw(gReal);
+  }
+
+  document.querySelectorAll('.presets button').forEach(b => {
+    b.addEventListener('click', () => {
+      rin.value = toSlider(+b.dataset.rin);
+      rf.value = toSlider(+b.dataset.rf);
+      update();
+    });
+  });
+  rin.addEventListener('input', update);
+  rf.addEventListener('input', update);
+  update();
+})();
+</script>
+</body>
+</html>
