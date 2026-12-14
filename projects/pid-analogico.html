@@ -83,6 +83,9 @@ table.res td.num { font-family: ui-monospace, monospace; }
 .code { font: .86rem/1.6 ui-monospace, monospace; background: #0c1730; border: 1px solid #2a4068; border-radius: 12px; padding: 14px 16px; color: #d6e6ff; overflow-x: auto; white-space: pre; margin: 12px 0 0; }
 .code .c { color: #7f95b8; } .code .bad { color: #ff9d8a; } .code .good { color: var(--green); }
 
+.hero-links { margin: 16px 0 0; }
+.repo-link { color: var(--cyan); font-weight: 700; text-decoration: none; }
+.repo-link:hover { text-decoration: underline; }
 .tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .tools span { padding: 7px 12px; border-radius: 999px; background: #192c50; border: 1px solid #344d78; font-size: .82rem; color: #d9e9f7; }
 
@@ -106,6 +109,7 @@ table.res td.num { font-family: ui-monospace, monospace; }
       <h1>Controlador PID analógico con opamps</h1>
       <p class="lead">Un PID construido con amplificadores operacionales, resistencias y capacitores, sin microcontrolador. La meta es poder explicar cada etapa desde las leyes de Kirchhoff hasta su respuesta dentro de un lazo cerrado real, y terminar en una PCB con potenciómetros para K<sub>p</sub>, K<sub>i</sub> y K<sub>d</sub>.</p>
       <span class="status"><span class="status-dot"></span>Paso 1 de 13 · etapa P deducida y simulada en LTspice</span>
+      <div class="org-links hero-links"><a href="https://github.com/lcmj2803/pid_analogico" target="_blank" rel="noopener">Ver repositorio en GitHub ↗</a></div>
     </div>
     <div class="project-art pid-art">
       <span class="art-tag">ETAPA P · INVERSOR</span>
@@ -312,7 +316,8 @@ table.res td.num { font-family: ui-monospace, monospace; }
       <p>Terminar el esquemático de la etapa P dibujado en LTspice. Después vienen el integrador y el derivador, donde aparece el capacitor y, con él, la variable <i>s</i>. Ahí está la primera pregunta abierta: por qué el derivador ideal amplifica el ruido de alta frecuencia.</p>
     </div>
     <div class="info-card full">
-      <h2>Galería</h2>
+      <h2>Galería y repositorio</h2>
+      <p>Los esquemáticos de LTspice y el tutorial para correr LTspice en Linux con Wine están en <a class="repo-link" href="https://github.com/lcmj2803/pid_analogico" target="_blank" rel="noopener">github.com/lcmj2803/pid_analogico ↗</a>.</p>
       <div class="placeholder">📷 Las capturas del osciloscopio y las fotos de la PCB se agregan cuando se hagan esas pruebas (pasos 12 y 13). Por ahora, la evidencia es la simulación de arriba.</div>
     </div>
   </section>
